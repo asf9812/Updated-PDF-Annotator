@@ -117,6 +117,26 @@ async function proxyOpenAI(req, res) {
   res.end(text);
 }
 
+
+function publicFirebaseConfig() {
+  let fromJson = null;
+  const raw = String(process.env.FIREBASE_CONFIG_JSON || '').trim();
+  if (raw) {
+    try { fromJson = JSON.parse(raw); } catch { fromJson = null; }
+  }
+  const config = {
+    apiKey: String(fromJson?.apiKey || process.env.FIREBASE_API_KEY || '').trim(),
+    authDomain: String(fromJson?.authDomain || process.env.FIREBASE_AUTH_DOMAIN || '').trim(),
+    projectId: String(fromJson?.projectId || process.env.FIREBASE_PROJECT_ID || '').trim(),
+    appId: String(fromJson?.appId || process.env.FIREBASE_APP_ID || '').trim()
+  };
+  for (const [key, envName] of [['storageBucket','FIREBASE_STORAGE_BUCKET'], ['messagingSenderId','FIREBASE_MESSAGING_SENDER_ID'], ['measurementId','FIREBASE_MEASUREMENT_ID']]) {
+    const value = String(fromJson?.[key] || process.env[envName] || '').trim();
+    if (value) config[key] = value;
+  }
+  return config.apiKey && config.authDomain && config.projectId && config.appId ? config : null;
+}
+
 function apiStatus(res) {
   sendJson(res, 200, {
     ok: true,
@@ -128,14 +148,13 @@ function apiStatus(res) {
       gemini: Boolean(String(process.env.GEMINI_API_KEY || '').trim()),
       openai: Boolean(String(process.env.OPENAI_API_KEY || '').trim())
     },
-    googleDriveConfigured: Boolean(String(process.env.GOOGLE_DRIVE_CLIENT_ID || '').trim())
+    googleDriveConfigured: Boolean(publicFirebaseConfig()),
+    firebaseGoogleAuthConfigured: Boolean(publicFirebaseConfig())
   });
 }
 
 function publicConfig(res) {
-  sendJson(res, 200, {
-    googleDriveClientId: String(process.env.GOOGLE_DRIVE_CLIENT_ID || '').trim()
-  });
+  sendJson(res, 200, { firebase: publicFirebaseConfig() });
 }
 
 async function serveStatic(req, res, url) {

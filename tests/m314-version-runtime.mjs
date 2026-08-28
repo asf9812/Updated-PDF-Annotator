@@ -44,10 +44,10 @@ async function test(name, fn) {
   catch (error) { tests.push({ name, ok: false, error }); }
 }
 
-await test('authoritative build identity is M3.19 across required values', () => {
-  assert.equal(build.friendlyVersion, 'M3.19');
-  assert.equal(build.packageVersion, '3.0.0-m3.19');
-  assert.equal(build.cacheVersion, 'pdf-studio-v3.0-aistudio-m3.19');
+await test('authoritative build identity is M3.21 across required values', () => {
+  assert.equal(build.friendlyVersion, 'M3.21');
+  assert.equal(build.packageVersion, '3.0.0-m3.21');
+  assert.equal(build.cacheVersion, 'pdf-studio-v3.0-aistudio-m3.21');
   assert.equal(build.documentIntelligenceSchema, 'm1.2');
   assert.equal(build.documentChatSchema, 'm1.0');
   assert.equal(build.portableIndexFormatVersion, 1);
@@ -55,7 +55,7 @@ await test('authoritative build identity is M3.19 across required values', () =>
 
 await test('package, app runtime, service worker, and server consume the shared build identity', () => {
   assert.equal(packageJson.version, build.packageVersion);
-  assert.match(appSource, /const APP_VERSION=globalThis\.PDF_STUDIO_BUILD\?\.friendlyVersion\|\|'M3\.19'/);
+  assert.match(appSource, /const APP_VERSION=globalThis\.PDF_STUDIO_BUILD\?\.friendlyVersion\|\|'M3\.21'/);
   assert.doesNotMatch(appSource, /APP_VERSION='3\.0-AIStudio-M2'/);
   assert.match(workerSource, /importScripts\('\.\/assets\/build-info\.js'\)/);
   assert.match(workerSource, /const CACHE_VERSION = globalThis\.PDF_STUDIO_BUILD\.cacheVersion/);
@@ -82,15 +82,15 @@ await test('Preferences About exposes current version and Copy Version Info', ()
 await test('Copy Version Info returns the exact current build values', async () => {
   const result = await api.copyVersionInfo();
   assert.equal(result, copied);
-  assert.match(result, /^PDF Studio M3\.19/m);
-  assert.match(result, /^Build 3\.0\.0-m3\.19/m);
+  assert.match(result, /^PDF Studio M3\.21/m);
+  assert.match(result, /^Build 3\.0\.0-m3\.21/m);
   assert.match(result, /^Document Intelligence m1\.2/m);
   assert.match(result, /^Document Chat m1\.0/m);
   assert.match(result, /^Portable Index 1/m);
-  assert.match(result, /^PWA Cache pdf-studio-v3\.0-aistudio-m3\.19/m);
+  assert.match(result, /^PWA Cache pdf-studio-v3\.0-aistudio-m3\.21/m);
 });
 
 const failed = tests.filter(item => !item.ok);
 for (const item of tests) console.log(`${item.ok ? 'PASS' : 'FAIL'} ${item.name}${item.error ? `: ${item.error.stack || item.error}` : ''}`);
-console.log(`\n${tests.length - failed.length}/${tests.length} M3.19 version consistency checks passed.`);
+console.log(`\n${tests.length - failed.length}/${tests.length} M3.21 version consistency checks passed.`);
 if (failed.length) process.exitCode = 1;

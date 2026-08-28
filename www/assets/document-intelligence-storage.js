@@ -132,7 +132,7 @@
       format: FORMAT,
       formatVersion: FORMAT_VERSION,
       encoding: compressed ? 'gzip' : 'identity',
-      exportedByVersion: BUILD.packageVersion || '3.0.0-m3.19',
+      exportedByVersion: BUILD.packageVersion || '3.0.0-m3.21',
       exportedAt: new Date().toISOString(),
       schemaVersion: portableRecord.schemaVersion,
       fingerprint: portableRecord.fingerprint,
@@ -424,31 +424,34 @@
     return `${title}__${record.fingerprint.slice(0, 8)}.pdfindex`;
   }
 
-  function driveClientId() {
-    return String(root.PDF_STUDIO_CONFIG?.GOOGLE_DRIVE_CLIENT_ID || root.document?.querySelector?.('meta[name="google-drive-client-id"]')?.content || '').trim();
-  }
-
   function createDriveClient(options = {}) {
-    let configuredClientId = options.clientId || driveClientId();
-    let configurationChecked = Boolean(configuredClientId || options.clientId !== undefined);
     const fetchImpl = options.fetchImpl || root.fetch?.bind(root);
+    const legacyMode = Boolean(options.oauthFactory || options.clientId !== undefined);
+    let legacyClientId = String(options.clientId || '').trim();
+    let legacyConfigurationChecked = Boolean(legacyClientId || options.clientId !== undefined);
     const oauthFactory = options.oauthFactory || (config => root.google?.accounts?.oauth2?.initTokenClient(config));
+    const authProvider = options.authProvider || (!legacyMode ? root.PDFStudioFirebaseDriveAuth : null);
     let accessToken = null;
     let tokenClient = null;
     let folderId = null;
 
     async function refreshConfiguration() {
-      if (configuredClientId || configurationChecked) return Boolean(configuredClientId);
-      configurationChecked = true;
+      if (authProvider) {
+        try { return Boolean(await authProvider.refreshConfiguration?.()); }
+        catch { return false; }
+      }
+      if (legacyClientId || legacyConfigurationChecked) return Boolean(legacyClientId);
+      legacyConfigurationChecked = true;
       if (!fetchImpl) return false;
       try {
         const response = await fetchImpl('/api/config', { headers: { Accept: 'application/json' }, cache: 'no-store' });
-        if (response.ok) configuredClientId = String((await response.json())?.googleDriveClientId || '').trim();
+        if (response.ok) legacyClientId = String((await response.json())?.googleDriveClientId || '').trim();
       } catch {}
-      return Boolean(configuredClientId);
+      return Boolean(legacyClientId);
     }
 
-    async function ensureGoogleIdentity() {
+    async function ensureLegacyGoogleIdentity() {
+      if (!legacyMode) return;
       if (options.oauthFactory || root.google?.accounts?.oauth2?.initTokenClient) return;
       if (!root.document) throw new Error('Google Identity Services is unavailable.');
       await new Promise((resolve, reject) => {
@@ -471,10 +474,18 @@
     }
 
     async function connect() {
+      if (authProvider) {
+        if (!await refreshConfiguration()) throw new Error('Google Drive backup is unavailable until Firebase Google Authentication is configured for this PDF Studio deployment.');
+        const result = await authProvider.connect();
+        const token = authProvider.getAccessToken?.() || result?.accessToken || null;
+        if (!token) throw new Error('Google Drive sign-in completed without an access token. Please reconnect and approve Drive access.');
+        accessToken = token;
+        return { connected: true, scope: DRIVE_SCOPE, account: result?.account || authProvider.getAccount?.() || null };
+      }
       await refreshConfiguration();
-      if (!configuredClientId) throw new Error('Google Drive backup is unavailable until GOOGLE_DRIVE_CLIENT_ID is configured.');
-      await ensureGoogleIdentity();
-      if (!tokenClient) tokenClient = oauthFactory({ client_id: configuredClientId, scope: DRIVE_SCOPE, callback: () => {} });
+      if (!legacyClientId) throw new Error('Google Drive backup is unavailable until GOOGLE_DRIVE_CLIENT_ID is configured.');
+      await ensureLegacyGoogleIdentity();
+      if (!tokenClient) tokenClient = oauthFactory({ client_id: legacyClientId, scope: DRIVE_SCOPE, callback: () => {} });
       const token = await new Promise((resolve, reject) => {
         tokenClient.callback = response => response?.error ? reject(new Error(response.error_description || response.error)) : resolve(response.access_token);
         tokenClient.requestAccessToken({ prompt: accessToken ? '' : 'consent' });
@@ -487,13 +498,27 @@
       const token = accessToken;
       accessToken = null;
       folderId = null;
-      if (token && root.google?.accounts?.oauth2?.revoke) await new Promise(resolve => root.google.accounts.oauth2.revoke(token, resolve));
+      if (authProvider) await authProvider.disconnect?.();
+      else if (token && root.google?.accounts?.oauth2?.revoke) await new Promise(resolve => root.google.accounts.oauth2.revoke(token, resolve));
       return { connected: false };
+    }
+
+    async function clearExpiredDriveAuthorization() {
+      accessToken = null;
+      folderId = null;
+      try { authProvider?.clearAccessToken?.(); } catch {}
     }
 
     async function request(url, init = {}) {
       if (!accessToken) await connect();
       const response = await fetchImpl(url, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${accessToken}` } });
+      if (response.status === 401) {
+        await clearExpiredDriveAuthorization();
+        const error = new Error('Your Google Drive session expired. Reconnect Google Drive and try again.');
+        error.code = 'DRIVE_AUTH_EXPIRED';
+        error.status = 401;
+        throw error;
+      }
       if (!response.ok) {
         let message = `Google Drive request failed (${response.status}).`;
         try { message = (await response.json())?.error?.message || message; } catch {}
@@ -587,11 +612,14 @@
 
     return {
       scope: DRIVE_SCOPE,
-      get clientId() { return configuredClientId; },
+      authMode: authProvider ? 'firebase' : 'legacy-injected',
+      get clientId() { return legacyClientId; },
       refreshConfiguration,
       connect,
       disconnect,
+      isConfigured: () => authProvider ? Boolean(authProvider.isConfigured?.()) : Boolean(legacyClientId),
       isConnected: () => Boolean(accessToken),
+      getAccount: () => authProvider?.getAccount?.() || null,
       findBackup,
       backup,
       backupAll,
@@ -689,7 +717,7 @@
   }
 
   function renderDriveState(item) {
-    if (!drive?.clientId) return 'Drive: Unavailable until configured';
+    if (!drive?.isConfigured?.()) return 'Drive: Unavailable until configured';
     if (!drive.isConnected()) return 'Drive: Not connected';
     if (!item.driveBackup) return 'Drive: Not backed up';
     return `Drive: Backed up ${item.driveBackup.backedUpAt ? fmtDate(item.driveBackup.backedUpAt) : ''}`.trim();
@@ -702,7 +730,16 @@
     if (!list || !summary) return;
     list.innerHTML = '<div class="note">Reading local Document Intelligence indexes…</div>';
     if (drive?.isConnected()) {
-      try { await drive.listBackups(); } catch {}
+      try { await drive.listBackups(); }
+      catch (error) {
+        if (error?.code === 'DRIVE_AUTH_EXPIRED') {
+          const connectButton = rootEl?.querySelector?.('#docIntelDriveConnect');
+          const availability = rootEl?.querySelector?.('#docIntelDriveAvailability');
+          if (connectButton) connectButton.textContent = 'Connect Google Drive';
+          if (availability) availability.textContent = 'Drive: Not connected. Your Google Drive session expired; reconnect to continue backups.';
+          toast(error.message, 'error');
+        }
+      }
     }
     const [{ indexes, totalLogicalBytes }, estimate] = await Promise.all([browserService.enumerate(), storageEstimate()]);
     summary.textContent = `${indexes.length} cached document${indexes.length === 1 ? '' : 's'} · ${formatBytes(totalLogicalBytes)} logical index data`;
@@ -753,7 +790,7 @@
       manager.querySelector('#docIntelBackupAll').disabled = !driveConfigured;
       manager.querySelector('#docIntelBrowseDrive').disabled = !driveConfigured;
       connectButton.disabled = !driveConfigured;
-      driveAvailability.textContent = driveConfigured ? 'Cloud backup is off by default. Access tokens remain only in memory.' : 'Google Drive backup unavailable until GOOGLE_DRIVE_CLIENT_ID is configured.';
+      driveAvailability.textContent = driveConfigured ? 'Google sign-in is provided by Firebase Authentication. Allow popups when connecting. Cloud backup is off by default and Drive access tokens remain only in memory.' : 'Google Drive backup is unavailable until Firebase Google Authentication is configured for this deployment.';
       refreshManager(manager).catch(error => toast(error.message, 'error'));
       manager.querySelector('#docIntelStorageRefresh').onclick = () => refreshManager(manager);
       manager.querySelector('#docIntelExportCurrent').onclick = async () => {
@@ -779,8 +816,13 @@
       };
       connectButton.onclick = async event => {
         try {
-          if (drive.isConnected()) await drive.disconnect(); else await drive.connect();
-          event.currentTarget.textContent = drive.isConnected() ? 'Disconnect Google Drive' : 'Connect Google Drive';
+          const wasConnected = drive.isConnected();
+          if (wasConnected) await drive.disconnect(); else await drive.connect();
+          const connected = drive.isConnected();
+          event.currentTarget.textContent = connected ? 'Disconnect Google Drive' : 'Connect Google Drive';
+          driveAvailability.textContent = connected
+            ? 'Drive: Connected. The temporary Drive access token is held only in PDF Studio memory.'
+            : (wasConnected ? 'Drive: Not connected. The temporary Drive access token was cleared from PDF Studio; Firebase sign-in remains active.' : 'Drive: Not connected. Allow popups for PDF Studio when connecting.');
           await refreshManager(manager);
         } catch (error) { toast(error.message, 'error'); }
       };
@@ -849,8 +891,8 @@
 
   function copyVersionInfo() {
     const text = [
-      `${BUILD.productName || 'PDF Studio'} ${BUILD.friendlyVersion || 'M3.19'}`,
-      `Build ${BUILD.packageVersion || '3.0.0-m3.19'}`,
+      `${BUILD.productName || 'PDF Studio'} ${BUILD.friendlyVersion || 'M3.21'}`,
+      `Build ${BUILD.packageVersion || '3.0.0-m3.21'}`,
       `Document Intelligence ${BUILD.documentIntelligenceSchema || INTEL_SCHEMA}`,
       `Document Chat ${BUILD.documentChatSchema || 'm1.0'}`,
       `Portable Index ${BUILD.portableIndexFormatVersion || FORMAT_VERSION}`,
@@ -865,7 +907,7 @@
       const section = root.document.createElement('div');
       section.className = 'pref-section';
       section.id = 'pdfStudioAboutM315';
-      section.innerHTML = `<div class="pref-section-title">About</div><div class="pref-section-body"><div class="pdfstudio-about-grid"><b>${escapeHtml(BUILD.productName || 'PDF Studio')}</b><span>Version ${escapeHtml(BUILD.friendlyVersion || 'M3.19')}</span><span>Build ${escapeHtml(BUILD.packageVersion || '3.0.0-m3.19')}</span><span>Document Intelligence ${escapeHtml(BUILD.documentIntelligenceSchema || INTEL_SCHEMA)}</span><span>Document Chat ${escapeHtml(BUILD.documentChatSchema || 'm1.0')}</span></div><button id="copyPdfStudioVersion" type="button">Copy Version Info</button></div>`;
+      section.innerHTML = `<div class="pref-section-title">About</div><div class="pref-section-body"><div class="pdfstudio-about-grid"><b>${escapeHtml(BUILD.productName || 'PDF Studio')}</b><span>Version ${escapeHtml(BUILD.friendlyVersion || 'M3.21')}</span><span>Build ${escapeHtml(BUILD.packageVersion || '3.0.0-m3.21')}</span><span>Document Intelligence ${escapeHtml(BUILD.documentIntelligenceSchema || INTEL_SCHEMA)}</span><span>Document Chat ${escapeHtml(BUILD.documentChatSchema || 'm1.0')}</span></div><button id="copyPdfStudioVersion" type="button">Copy Version Info</button></div>`;
       general.appendChild(section);
       section.querySelector('#copyPdfStudioVersion').onclick = async () => { await copyVersionInfo(); toast('Version information copied.', 'success'); };
     }

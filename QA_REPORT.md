@@ -1,58 +1,46 @@
-# PDF Studio v3.0 AI Studio M3.19 — Path Measurement Accuracy & Takeoff Compatibility QA Report
+# PDF Studio v3.0 AI Studio M3.21 — Firebase Google Drive Hosted Auth Reliability QA Report
 
 ## Scope
-M3.19 uses the accepted M3.18 Continuous Path Measurement ZIP as its baseline. The Node/PWA application was not rebuilt. The corrective is limited to Path Measurement double-click finish accuracy, takeoff detail export backward compatibility, version identity, and executable regression coverage.
+M3.21 uses the accepted M3.20 Firebase Google Drive Authentication Simplification ZIP as its baseline. The Node/PWA app was not rebuilt. The corrective is limited to hosted Firebase Google sign-in reliability, truthful Drive disconnect semantics, expired-token handling, shared build identity, documentation, and executable regression coverage.
 
-## Double-click corrective
-- Path Measurement still commits ordinary pointerdown vertices through the existing base-PDF coordinate and constraint path.
-- A transient `createDoubleClickFinishTracker()` records only the last two Path Measurement mouse pointerdowns in screen/event coordinates, including page, timestamp, client position, and whether the pointerdown actually added a vertex.
-- On `dblclick`, if the final committed vertex is proven to be the second click of the browser finish gesture, that one vertex is removed before the normal Path Measurement finish path runs.
-- The tracker is reset on finish, cancel, and active-point undo and is never stored in the annotation, page geometry, cache, or `.pdfstudio` project.
-- The existing `0.75` drawing-unit normalization tolerance was not increased.
+## Hosted authentication design
+- `www/assets/firebase-drive-auth.js` remains the default Drive authorization bridge.
+- Firebase Google popup sign-in requests only `https://www.googleapis.com/auth/drive.file`.
+- Google AI Studio / Cloud Run deployments do **not** automatically call `signInWithRedirect()` when popup sign-in is blocked or unsupported. Instead the user receives actionable popup guidance.
+- The browser production path does not call `https://oauth2.googleapis.com/revoke`. Disconnect clears the temporary Drive access token from PDF Studio memory and preserves Firebase `currentUser`.
+- The Drive client clears its own access token and cached folder authorization state on Disconnect.
+- HTTP 401 clears stale Drive authorization in both in-memory layers and throws `DRIVE_AUTH_EXPIRED` with the message `Your Google Drive session expired. Reconnect Google Drive and try again.` No automatic popup or Drive retry is started from that failure path.
+- No Drive access token is persisted in localStorage, IndexedDB, `.pdfstudio`, `.pdfindex`, server configuration, or PDF Studio cookies.
+- Existing Drive folder lookup, fingerprint/appProperties lookup, update-in-place backup, duplicate prevention, portable validation, and lifecycle-safe restore remain unchanged.
 
-## Takeoff compatibility
-The detail export matrix is now:
+## Configuration
+The simplified M3.20 deployment contract is preserved: `FIREBASE_CONFIG_JSON` or the equivalent public `FIREBASE_*` values. `GOOGLE_DRIVE_CLIENT_ID` is not a normal deployment requirement and no OAuth client secret is used.
 
-`Category | Subject | Page | Value | Unit | Formatted | Scale | Page Label | Segments`
-
-The first seven fields match the established M3.17 ordering and semantics. Existing Length, Dimension, Area, Perimeter, and Count rows leave `Segments` blank. Path Measurement uses `Category = Path Measurement`, preserves native Page Label, and reports its segment count in the appended field. Excel widths and the export dialog description were updated for the nine-column matrix.
-
-## New executable M3.19 tests
-16/16 pass, covering:
-- event-aware app wiring;
-- exact-position double-click;
-- 1 px jitter at 25%, 100%, and 400% zoom;
-- 6 px jitter at 25%, 100%, and 400% zoom;
-- intentional short final segment + explicit Finish;
-- unchanged geometry tolerance;
-- M3.17 first-seven takeoff header compatibility;
-- Length/Distance row compatibility;
-- Dimension, Area, Perimeter, and Count first-seven compatibility;
-- Path Measurement Page Label / Segments append behavior;
-- Excel widths and export description;
-- package execution of both M3.18 and M3.19 suites.
+## M3.21 executable tests
+5/5 pass:
+1. TEST A — popup-blocked hosted deployment: no redirect, one popup attempt, actionable guidance, Drive disconnected.
+2. TEST B — unsupported hosted environment: same safe behavior, no redirect or loop.
+3. TEST C — Drive Disconnect: Firebase user preserved, both Drive tokens cleared, no production revoke fetch, UI source reports Not connected.
+4. TEST D — HTTP 401: both stale tokens cleared, no background Firebase popup/retry, reconnect-required error surfaced, local index unchanged.
+5. TEST E — normal popup path: `drive.file` requested, token extracted, first backup creates one file, second backup updates the same file ID, token appears only in Authorization headers, and no token persistence is introduced.
 
 ## Regression
-- Inherited/updated M3.18 and older checks: **107/107**
-- New M3.19 checks: **16/16**
-- Total: **123/123**
-- `npm run lint`: PASS
-- `npm test`: PASS
-- `npm start`: PASS
+- Accepted M3.20-and-earlier checks: **132/132 PASS** after updating only the former redirect/revoke expectations to the corrected behavior.
+- New M3.21 checks: **5/5 PASS**.
+- Total: **137/137 PASS**.
+- `npm run lint`: PASS.
+- Protected prompt boundary regression: PASS.
 
-## Runtime route verification
-The real Node server reported `PDF Studio M3.19 (3.0.0-m3.19)`. HTTP 200 was confirmed for `/`, `/assets/build-info.js`, `/assets/path-measurement.js`, `/assets/document-intelligence-storage.js`, `/assets/document-chat.js`, `/service-worker.js`, `/api/ai/status`, and `/api/config`. `/assets/build-info.js` returned `Cache-Control: no-cache`. Hosted Gemini/OpenAI and Google Drive credentials were not configured in the local runtime.
+## Real Node/PWA runtime
+The real Node server reported `PDF Studio M3.21 (3.0.0-m3.21)`. HTTP 200 was verified for `/`, `/assets/firebase-drive-auth.js`, `/assets/document-intelligence-storage.js`, `/assets/document-chat.js`, `/assets/path-measurement.js`, `/service-worker.js`, `/api/ai/status`, and `/api/config`. `/assets/build-info.js` retained `Cache-Control: no-cache`.
 
 ## Version identity
-- Friendly: `M3.19`
-- Package: `3.0.0-m3.19`
-- PWA cache: `pdf-studio-v3.0-aistudio-m3.19`
+- Friendly: `M3.21`
+- Package: `3.0.0-m3.21`
+- PWA cache: `pdf-studio-v3.0-aistudio-m3.21`
 - Document Intelligence: `m1.2`
 - Document Chat: `m1.0`
-- Portable Index: `1`
+- Portable Index format: `1`
 
-## Protected/unrelated systems
-The protected prompt regression remains passing. Document Chat, PWA shell, and service-worker implementation files were not modified by this corrective. Document Intelligence lifecycle/storage, Drive, Recovery, PDF export architecture, Large Document Mode, AI reasoning controls, and unrelated markup tools were not redesigned.
-
-## Browser limitation
-No graphical browser interaction test is claimed in this environment. The real Node server/routes and executable event/geometry/export compatibility suites were run successfully.
+## Limitations
+Live Firebase/Google account authorization and live Google Drive OAuth were not performed because this runtime does not have the user's Firebase project configuration or interactive Google credentials. Hosted-auth and Drive boundaries were validated with executable mocks plus real Node/PWA route checks. No graphical browser validation is claimed.

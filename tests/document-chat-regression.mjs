@@ -22,7 +22,7 @@ const mobileCss = read('www/assets/mobile-pwa.css');
 const shell = read('www/assets/pwa-shell.js');
 const worker = read('www/service-worker.js');
 
-check('Protected prompt boundaries retain the reviewed M3.14 fingerprints after canonicalizing only M3.19 path-measurement/delete-path/version edits', () => {
+check('Protected prompt boundaries retain the reviewed M3.14 fingerprints after canonicalizing only M3.21 auth/path-measurement/delete-path/version edits', () => {
   const marker2 = '  // ----- 2. Per-Model Gemini Thinking Level Settings & Capabilities -----';
   const mathRenderer = 'const _renderAiMarkdownV238=renderAiMarkdown;';
   const mathObserver = "/* Watch only newly inserted AI result containers; MathJax's own SVG mutations do not retrigger this. */";
@@ -53,7 +53,7 @@ check('Protected prompt boundaries retain the reviewed M3.14 fingerprints after 
 
 `;
   let canonical = app.replace(
-    "const APP_VERSION=globalThis.PDF_STUDIO_BUILD?.friendlyVersion||'M3.19';",
+    "const APP_VERSION=globalThis.PDF_STUDIO_BUILD?.friendlyVersion||'M3.21';",
     "const APP_VERSION=globalThis.PDF_STUDIO_BUILD?.friendlyVersion||'M3.14';"
   );
   const pathStart = canonical.indexOf('// ---------- M3.18 Continuous Path Measurement ----------');
@@ -177,9 +177,10 @@ check('Standalone compatibility export includes Chat without embedding live hist
   assert.match(shell, /#docChatMessages'\)\?\.replaceChildren/);
 });
 check('PWA cache is bumped and includes the new module', () => {
-  assert.match(read('www/assets/build-info.js'), /pdf-studio-v3\.0-aistudio-m3\.19/);
+  assert.match(read('www/assets/build-info.js'), /pdf-studio-v3\.0-aistudio-m3\.21/);
   assert.match(worker, /PDF_STUDIO_BUILD\.cacheVersion/);
   assert.match(worker, /\.\/assets\/path-measurement\.js/);
+  assert.match(worker, /\.\/assets\/firebase-drive-auth\.js/);
   assert.match(worker, /\.\/assets\/document-intelligence-storage\.js/);
   assert.match(worker, /\.\/assets\/document-chat\.js/);
   assert.match(worker, /url\.pathname\.startsWith\('\/api\/'\)/);

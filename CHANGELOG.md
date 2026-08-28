@@ -1,3 +1,40 @@
+# v3.0 AI Studio M3.21 — Firebase Google Drive Hosted Auth Reliability Corrective
+
+## Hosted popup reliability
+- Keeps Firebase Google `signInWithPopup()` as the normal hosted sign-in path and removes the automatic popup-blocked/unsupported `signInWithRedirect()` fallback for Google AI Studio / Cloud Run hosting.
+- Popup-blocked and unsupported browser contexts now return concise actionable guidance to allow popups and retry Connect Google Drive; no redirect loop or repeated popup attempt is started.
+- Existing-user Firebase reauthentication continues to use `reauthenticateWithPopup()` and requests only `drive.file`.
+
+## Truthful Drive disconnect and expiry handling
+- Removes the production browser fetch to `https://oauth2.googleapis.com/revoke`. Disconnect now clears the temporary Drive token from PDF Studio memory and the Drive client's cached token/folder authorization state while preserving Firebase authentication state.
+- HTTP 401 clears stale in-memory Drive authorization, surfaces a reconnect-required error, leaves local indexes untouched, and does not automatically open Firebase or retry the Drive request.
+- No client secret, persisted Drive token, or normal `GOOGLE_DRIVE_CLIENT_ID` requirement was added.
+
+## Version and QA
+- Shared identity is M3.21 / `3.0.0-m3.21` / `pdf-studio-v3.0-aistudio-m3.21`.
+- Document Intelligence remains `m1.2`; Document Chat remains `m1.0`; portable index format remains `1`.
+- Accepted M3.20-and-earlier checks remain 132/132 after updating only obsolete redirect/revoke expectations; the M3.21 hosted-auth reliability suite adds 5/5, for **137/137 total automated checks**.
+
+# v3.0 AI Studio M3.20 — Firebase Google Drive Authentication Simplification
+
+## Firebase Google sign-in for Drive
+- Replaces the normal Google Identity Services Client-ID configuration path with a Firebase Authentication Google provider bridge, matching the easier Receipt Splitter sign-in pattern.
+- Requests only `https://www.googleapis.com/auth/drive.file`; the resulting Google Drive OAuth access token remains memory-only and is never stored in IndexedDB, localStorage, `.pdfstudio`, portable indexes, or server configuration.
+- M3.20 introduced Firebase popup sign-in and existing-user reauthentication. Its automatic redirect fallback was removed by the M3.21 hosted-auth reliability corrective for Google AI Studio / Cloud Run deployments.
+- Drive disconnect clears the temporary Drive token while keeping Firebase authentication state separate; M3.21 removes the unsupported production revoke fetch.
+- The established Drive API implementation remains unchanged: fingerprint/app-property lookup, folder reuse, update-in-place backups, restore/download, portable validation, and lifecycle-safe replacement continue to use the same code.
+
+## Deployment configuration
+- `/api/config` now returns the public Firebase Web App configuration instead of `googleDriveClientId`.
+- `FIREBASE_CONFIG_JSON` is the recommended single-value setup; individual `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, and `FIREBASE_APP_ID` are also supported. Optional public Firebase fields may be supplied separately.
+- `GOOGLE_DRIVE_CLIENT_ID` is removed from the normal deployment contract and `.env.example`. No OAuth client secret is used.
+
+## Version and QA
+- Shared identity is M3.20 / `3.0.0-m3.20` / `pdf-studio-v3.0-aistudio-m3.20`.
+- Document Intelligence remains `m1.2`; Document Chat remains `m1.0`; portable index format remains `1`.
+- All inherited M3.19 checks remain 123/123 and the new M3.20 Firebase Drive authentication suite passes 9/9, for **132/132 total automated checks**.
+- Protected prompt boundaries remain unchanged apart from authorized authentication/version wiring.
+
 # v3.0 AI Studio M3.19 — Path Measurement Accuracy & Takeoff Compatibility Corrective
 
 ## Double-click measurement accuracy

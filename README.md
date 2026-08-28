@@ -1,7 +1,28 @@
-# PDF Studio v3.0 — Google AI Studio M3.19
+# PDF Studio v3.0 — Google AI Studio M3.21
 
 This branch takes the accepted **v3.0 PWA M1 / v2.68 feature baseline** and prepares it as a Google AI Studio full-stack web app without rewriting the PDF editor.
 
+
+
+## M3.21 Firebase Google Drive hosted-auth reliability corrective
+
+- Firebase **popup sign-in remains the only default hosted authorization path** for Google AI Studio / Cloud Run deployments. PDF Studio no longer falls back to `signInWithRedirect()` when a popup is blocked or unsupported.
+- If the browser blocks Google sign-in, PDF Studio shows: **“Google sign-in was blocked by this browser. Allow popups for PDF Studio and try Connect Google Drive again.”** No redirect loop or background popup retry is attempted.
+- **Disconnect Google Drive** clears the temporary Google Drive access token from PDF Studio memory and clears the Drive client's cached token/folder authorization state while preserving the Firebase Authentication account session. It does not claim remote OAuth token revocation.
+- The production browser path no longer calls `https://oauth2.googleapis.com/revoke`; an optional dependency-injected revoke hook exists only for isolated tests.
+- A Google Drive HTTP 401 clears stale in-memory Drive authorization and returns **“Your Google Drive session expired. Reconnect Google Drive and try again.”** It does not auto-open Firebase sign-in or retry the failed Drive request, and local Document Intelligence data is untouched.
+- Firebase configuration remains `FIREBASE_CONFIG_JSON` or the equivalent public `FIREBASE_*` values. `GOOGLE_DRIVE_CLIENT_ID` and client secrets are not restored. The only added Drive scope remains `https://www.googleapis.com/auth/drive.file`.
+- All 132 accepted M3.20 checks remain passing after the now-unsafe redirect/revoke expectations were corrected, and M3.21 adds 5/5 hosted-auth reliability checks, for **137/137 automated checks**.
+
+## M3.20 Firebase Google Drive authentication simplification
+
+- Google Drive backup now uses **Firebase Authentication → Google sign-in**, matching the easier Receipt Splitter pattern. PDF Studio no longer asks the user to supply or paste a Google OAuth Client ID.
+- The Firebase Google provider requests only the existing `https://www.googleapis.com/auth/drive.file` scope. The resulting Google access token remains memory-only and is passed into the unchanged Drive backup/restore client.
+- The original M3.20 popup-to-redirect fallback has been superseded by the M3.21 hosted-auth corrective; current hosted deployments use popup sign-in only unless a future explicitly supported same-origin redirect architecture is added.
+- Drive Disconnect clears the temporary Drive token from PDF Studio memory without deleting the Firebase account session, keeping Drive authorization separate from Firebase sign-in state.
+- Hosted configuration comes from the public Firebase Web App config returned by `/api/config`. `FIREBASE_CONFIG_JSON` is the simplest deployment setting; individual `FIREBASE_*` public fields are also supported. No OAuth client secret is used.
+- The Google Drive file/folder discovery, `drive.file` least-privilege scope, fingerprint matching, update-in-place backup, portable `.pdfindex` validation, lifecycle safety, and memory-only token rule are otherwise unchanged.
+- M3.20 adds 9/9 focused Firebase Drive authentication checks while retaining all 123/123 inherited M3.19 checks, for **132/132 automated checks**.
 
 ## M3.19 Path Measurement accuracy & takeoff compatibility corrective
 
@@ -39,14 +60,14 @@ This branch takes the accepted **v3.0 PWA M1 / v2.68 feature baseline** and prep
 - M3.16 retains Document Intelligence `m1.2`, Document Chat `m1.0`, portable index format `1`, `Cache-Control: no-cache` build identity, and `updateViaCache: 'none'` service-worker registration.
 - All inherited 72/72 M3.15 checks plus 5/5 M3.16 failure-recovery checks pass, for 77/77 total.
 
-## Document Intelligence storage and portable indexes (M3.19)
+## Document Intelligence storage and portable indexes (M3.21)
 
 - Preferences → Storage & Recovery includes a Document Intelligence Storage Manager that lists only `doc-intel-` records from `pdf-studio-engine-cache-v1`.
 - Per-document and total sizes are deterministic UTF-8 `JSON.stringify(record)` byte counts labeled as logical index size, while `navigator.storage.estimate()` is labeled separately as whole-site storage.
 - Complete and partial M1.2 indexes export and import as checksum-validated `.pdfindex` packages. GZIP is used through `CompressionStream` when available, with an uncompressed JSON fallback.
 - Imports validate the portable format, SHA-256 checksum, M1.2 schema, internal metadata, and exact PDF fingerprint before writing to IndexedDB. Existing indexes require an explicit conflict choice.
-- Optional manual Google Drive backup uses Google Identity Services with `drive.file`, stores the same `.pdfindex` bytes, updates an existing backup by fingerprint/app properties, and never persists OAuth access tokens.
-- Preferences → General includes About and Copy Version Info. UI, server status, package, and service-worker identity now share M3.19 build metadata.
+- Optional manual Google Drive backup uses Firebase Google Authentication with `drive.file`, stores the same `.pdfindex` bytes, updates an existing backup by fingerprint/app properties, and never persists Google OAuth access tokens.
+- Preferences → General includes About and Copy Version Info. UI, server status, package, and service-worker identity now share M3.21 build metadata.
 - Recognized request-scoped Document Chat source tokens are converted at the final presentation boundary into friendly clickable page, section, or sheet references. Unknown bracketed text is preserved.
 
 ## MathPrint, citations, and current-model reasoning (M3.13 retained)
@@ -75,7 +96,7 @@ This branch takes the accepted **v3.0 PWA M1 / v2.68 feature baseline** and prep
 - Provides local fast paths for page/reference searches while Document Intelligence continues indexing.
 - Does not add embeddings, a vector database, or another provider client.
 
-Document Chat history is stored in the local browser cache under its own `m1.0` schema and is not added to `.pdfstudio` projects by default. Document Intelligence remains `m1.2`, portable index format is `1`, and the PWA cache version is `m3.19`.
+Document Chat history is stored in the local browser cache under its own `m1.0` schema and is not added to `.pdfstudio` projects by default. Document Intelligence remains `m1.2`, portable index format is `1`, and the PWA cache version is `m3.21`.
 
 ## What changed in M2
 
@@ -102,9 +123,10 @@ Document Chat history is stored in the local browser cache under its own `m1.0` 
 2. Keep `server.mjs` as the Node entry point and `npm start` as the start command.
 3. Confirm the automatically supplied `GEMINI_API_KEY` exists in **Settings → Secrets**.
 4. Optional: add `OPENAI_API_KEY` in **Settings → Secrets** if you want ChatGPT/OpenAI baked into the hosted app too.
-5. Optional: add the public `GOOGLE_DRIVE_CLIENT_ID` configuration value to enable least-privilege user-authorized Drive index backup. Do not add an OAuth client secret.
-6. Preview and test the app.
-7. Publish from AI Studio when ready.
+5. Optional Google Drive backup: configure Firebase Authentication for Google sign-in, enable the Google Drive API in that same Firebase/Google Cloud project, and add the published PDF Studio hostname to Firebase Authentication → Settings → Authorized domains.
+6. Add the Firebase Web App public config as `FIREBASE_CONFIG_JSON` (one JSON value) or the equivalent individual `FIREBASE_*` values. PDF Studio does **not** require a Google Drive Client ID or OAuth client secret.
+7. Preview and test the app.
+8. Publish from AI Studio when ready.
 
 See `AI_STUDIO_SETUP.md` and `AI_STUDIO_IMPORT_PROMPT.md` for the exact migration workflow.
 

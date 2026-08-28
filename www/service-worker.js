@@ -2,7 +2,7 @@ importScripts('./assets/build-info.js');
 const CACHE_VERSION = globalThis.PDF_STUDIO_BUILD.cacheVersion;
 const APP_SHELL = [
   './', './index.html', './manifest.webmanifest',
-  './assets/app.css', './assets/mobile-pwa.css', './assets/build-info.js', './assets/path-measurement.js', './assets/app.js', './assets/document-intelligence-storage.js', './assets/document-chat.js', './assets/pwa-shell.js',
+  './assets/app.css', './assets/mobile-pwa.css', './assets/build-info.js', './assets/path-measurement.js', './assets/app.js', './assets/firebase-drive-auth.js', './assets/document-intelligence-storage.js', './assets/document-chat.js', './assets/pwa-shell.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'
 ];
 const ENGINE_HOSTS = new Set(['cdnjs.cloudflare.com','cdn.jsdelivr.net','tessdata.projectnaptha.com']);

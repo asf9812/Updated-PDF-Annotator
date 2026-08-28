@@ -1,4 +1,4 @@
-# PDF Studio v3.0 — Google AI Studio M3 Setup
+# PDF Studio v3.0 — Google AI Studio M3.21 Setup
 
 This project is prepared for Google AI Studio **Build** as a full-stack web app. The browser/PWA remains the PDF Studio interface; `server.mjs` serves the app and proxies hosted AI requests so server-side secrets are not shipped in browser code.
 
@@ -6,8 +6,21 @@ This project is prepared for Google AI Studio **Build** as a full-stack web app.
 
 - `GEMINI_API_KEY`: Google AI Studio automatically configures this server-side for Gemini-enabled apps.
 - `OPENAI_API_KEY`: optional. Add it in **Google AI Studio → Settings → Secrets** if you want the hosted app to offer OpenAI without entering a key on every device.
-- `GOOGLE_DRIVE_CLIENT_ID`: optional public browser OAuth client ID for user-authorized Document Intelligence backups. Add the published PDF Studio origin to the OAuth client's authorized JavaScript origins. Do not use or embed a client secret.
+- Google Drive backup uses Firebase Google Authentication. No Google Drive OAuth Client ID is entered in PDF Studio. Configure the public Firebase Web App values with `FIREBASE_CONFIG_JSON` (recommended) or the individual `FIREBASE_*` variables below.
 - Never hard-code either secret into `www/assets/app.js`, `index.html`, or a Git repository.
+
+
+## Firebase Google Drive setup (M3.21)
+
+This is intentionally the same style of sign-in used by Receipt Splitter: Firebase handles Google sign-in and PDF Studio asks that Google provider for the extra `drive.file` permission. The user clicks **Connect Google Drive**, chooses a Google account, approves access, and continues. There is no Client ID field in PDF Studio. For Google AI Studio / Cloud Run hosting, PDF Studio uses the popup flow only; merely adding the published hostname to Firebase Authorized Domains is not treated as proof that Firebase redirect sign-in is safe.
+
+Required deployment configuration:
+
+```text
+FIREBASE_CONFIG_JSON={"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}
+```
+
+The equivalent individual variables are listed in `.env.example`. Do not add a Google OAuth client secret. The Google access token returned for Drive is kept only in memory and is cleared from PDF Studio by **Disconnect Google Drive** while the Firebase account session remains signed in.
 
 ## AI access choices inside PDF Studio
 
@@ -31,9 +44,11 @@ Google AI Studio officially supports importing an existing app from GitHub in Bu
 4. Select the repository.
 5. Paste the contents of `AI_STUDIO_IMPORT_PROMPT.md` into the Build chat.
 6. Let AI Studio install/preview the app.
-7. Open **Settings → Secrets** and confirm `GEMINI_API_KEY` exists. Add `OPENAI_API_KEY` only if you want hosted OpenAI. Add the public `GOOGLE_DRIVE_CLIENT_ID` configuration only if you want optional Drive index backup.
-8. Test PDF opening, AI Review, Image AI, OCR, Compare, project save/reopen, and mobile layout.
-9. Choose **Publish** when ready. AI Studio deploys the full-stack app to Cloud Run and can provide an `ai.studio` subdomain.
+7. Open **Settings → Secrets** and confirm `GEMINI_API_KEY` exists. Add `OPENAI_API_KEY` only if you want hosted OpenAI.
+8. For optional Google Drive backup, use or create a Firebase project/Web App, enable **Authentication → Sign-in method → Google**, enable the **Google Drive API** in the same Google Cloud project, and add the deployed PDF Studio hostname under **Firebase Authentication → Settings → Authorized domains**.
+9. Copy the Firebase Web App configuration object and store it as one `FIREBASE_CONFIG_JSON` value. Alternatively set `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, and `FIREBASE_APP_ID` individually. These are public web-app configuration values, not private API secrets.
+10. Test PDF opening, AI Review, Image AI, OCR, Compare, project save/reopen, **Connect Google Drive**, backup, restore, and mobile layout. If Google sign-in is blocked, allow popups for the published PDF Studio site and retry Connect Google Drive; M3.21 intentionally does not fall back to Firebase redirect on this hosting architecture.
+11. Choose **Publish** when ready. AI Studio deploys the full-stack app to Cloud Run and can provide an `ai.studio` subdomain.
 
 ## Local test
 
