@@ -22,13 +22,27 @@ const mobileCss = read('www/assets/mobile-pwa.css');
 const shell = read('www/assets/pwa-shell.js');
 const worker = read('www/service-worker.js');
 
-check('Accepted app.js and protected prompts differ only at the M3.12 settings binding', () => {
-  const normalized = app.replace(
-    "bind('settingsBtn','click',()=>openSettings());",
-    "bind('settingsBtn','click',openSettings);"
-  );
-  assert.equal(sha256Text(normalized), 'b404a440d9eca552663299acf976afc3dcec8f8a65e0012f1670c63592775aa4');
-  assert.equal(sha256('www/assets/document-chat.js'), '8c9e3cb9c711928ce305b51a85b331e2d6269ac007b3cabf274082282f2f694d');
+check('Protected prompts and unrelated app.js regions remain accepted-M3.12 identical', () => {
+  const marker2 = '  // ----- 2. Per-Model Gemini Thinking Level Settings & Capabilities -----';
+  const mathRenderer = 'const _renderAiMarkdownV238=renderAiMarkdown;';
+  const mathObserver = "/* Watch only newly inserted AI result containers; MathJax's own SVG mutations do not retrigger this. */";
+  const marker5 = '  // ----- 5. Unified Background AI Job Manager -----';
+  const marker9 = '  // ----- 9. Preferences & Settings UI Upgrades with Tuple Fix & Desktop PDF Diagnostics -----';
+  const marker10 = '  // ----- 10. Smoke Tests & Regression Invariant Checks -----';
+  const segments = [
+    app.slice(0, app.indexOf(mathRenderer)),
+    app.slice(app.indexOf(mathObserver), app.indexOf(marker2)),
+    app.slice(app.indexOf(marker5), app.indexOf(marker9)),
+    app.slice(app.indexOf(marker10))
+  ];
+  assert.deepEqual(segments.map(sha256Text), [
+    'b7e67c10f7593d0cfbc3c312b2259e3ac34d0c6f79e64748ff4a8551c1e6d116',
+    '51d302f6d1b35199752ed09a40b77d3cde6a6a14ce28a91eddc1465e6e78f1b3',
+    'a1eb3a92ad05dbd4a57fce2372900d42bbff975fa6e9cafc5159ed53d799ff13',
+    'f0d2b27fbe5516fe50d15e6a4c7f5d2a18c515f42d0ac2f83aba77bffc7fd215'
+  ]);
+  const chatPrompt = chat.match(/const DOCUMENT_CHAT_SYSTEM_INSTRUCTIONS = `([\s\S]*?)`;/)?.[1] || '';
+  assert.equal(sha256Text(chatPrompt), '485865e5ba2c1d2b5afa80aaebb22f95f206284a2504e56b0aa2fdedd4e772c1');
 });
 check('Document Chat has its own schema and fingerprint cache prefix', () => {
   assert.match(chat, /DOCUMENT_CHAT_SCHEMA_VERSION = 'm1\.0'/);
@@ -90,7 +104,7 @@ check('Standalone compatibility export includes Chat without embedding live hist
   assert.match(shell, /#docChatMessages'\)\?\.replaceChildren/);
 });
 check('PWA cache is bumped and includes the new module', () => {
-  assert.match(worker, /pdf-studio-v3\.0-aistudio-m3\.12/);
+  assert.match(worker, /pdf-studio-v3\.0-aistudio-m3\.13/);
   assert.match(worker, /\.\/assets\/document-chat\.js/);
   assert.match(worker, /url\.pathname\.startsWith\('\/api\/'\)/);
 });

@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'pdf-studio-v3.0-aistudio-m3.12';
+const CACHE_VERSION = 'pdf-studio-v3.0-aistudio-m3.13';
 const APP_SHELL = [
   './', './index.html', './manifest.webmanifest',
   './assets/app.css', './assets/mobile-pwa.css', './assets/app.js', './assets/document-chat.js', './assets/pwa-shell.js',

@@ -91,6 +91,7 @@ function makeEnvironment({ tab, panelOpen = true, cached = [], query, ask, captu
   };
   let uidCounter = 0;
   let captureValue = capture || null;
+  const mathRoots = [];
   const context = {
     console, setTimeout, clearTimeout, Promise, Map, Set, Date, Math, JSON, String, Number, Boolean, Array, Object,
     RegExp, Error, DOMException, AbortController, TextEncoder, state, document,
@@ -134,6 +135,8 @@ function makeEnvironment({ tab, panelOpen = true, cached = [], query, ask, captu
     aiProviderLabel: provider => provider === 'openai' ? 'ChatGPT' : 'Gemini',
     aiProviderKeyMessage: () => 'Provider unavailable',
     renderAiMarkdown: value => String(value),
+    hasLatexV238: value => /\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$|(^|[^\\$])\$(?!\$)[^\n$]+\$(?!\$)/m.test(String(value || '')),
+    scheduleMathTypesetV238: root => { mathRoots.push(root); },
     escapeHtml: value => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     renderWorkspaceForMode: async () => null,
     pageById: id => state.pages.find(page => page.id === id) || null,
@@ -150,7 +153,7 @@ function makeEnvironment({ tab, panelOpen = true, cached = [], query, ask, captu
   vm.createContext(context);
   vm.runInContext(chatSource, context, { filename: 'document-chat.js' });
   return {
-    context, state, cache, document, api: context.PDFStudioDocumentChat,
+    context, state, cache, document, mathRoots, api: context.PDFStudioDocumentChat,
     setCapture(value) { captureValue = value; }
   };
 }
@@ -200,6 +203,53 @@ await check('Provider citation allowlist exactly matches evidence inserted under
   assert.ok(inserted.length > 0 && inserted.length < citations.length);
   assert.equal(JSON.stringify([...built.allowedIds]), JSON.stringify(inserted));
   assert.equal(JSON.stringify(Array.from(built.citations, citation => citation.id)), JSON.stringify(inserted));
+});
+
+await check('Completed Document Chat math schedules the shared MathPrint path once per changed response', async () => {
+  const tab = { id: 'math', title: 'Math.pdf', cachedFingerprint: 'MATH', pages: [{ id: 'p1', sourceId: 'src', sourceIndex: 0, text: 'chemistry' }], currentPageId: 'p1', pageSelection: new Set(), sources: new Map() };
+  const env = makeEnvironment({ tab });
+  const bubble = { dataset: {} };
+  const article = { matches: () => false, querySelector: selector => selector === '.doc-chat-bubble' ? bubble : null };
+  const message = {
+    id: 'math-message', role: 'assistant', status: 'completed', citations: [],
+    text: 'Inline $C_nH_{2n}$ and \\(x^2\\), text $\\text{RO}$, fraction $\\frac{a}{b}$, Greek $\\alpha$, display $$E=mc^2$$ and \\[y=x^3\\].'
+  };
+  assert.equal(env.api.__test.finishDocumentChatMathPrint(article, message, 'sig-a'), true);
+  assert.equal(env.mathRoots.length, 1);
+  assert.equal(env.mathRoots[0], bubble);
+  assert.equal(env.api.__test.finishDocumentChatMathPrint(article, message, 'sig-a'), false);
+  assert.equal(env.mathRoots.length, 1);
+  const codeOnly = { ...message, id: 'code-only', text: '```text\n$C_nH_{2n}$\n```' };
+  assert.equal(env.api.__test.finishDocumentChatMathPrint(article, codeOnly, 'sig-code'), false);
+});
+
+await check('Known request-scoped citation tokens are hidden while friendly navigation remains functional', async () => {
+  const tab = { id: 'cite', title: 'Citations.pdf', cachedFingerprint: 'CITE', pages: [{ id: 'p12', sourceId: 'src', sourceIndex: 11, text: 'Section 4.2 requires monthly inspection.' }], currentPageId: 'p12', pageSelection: new Set(), sources: new Map() };
+  const env = makeEnvironment({
+    tab,
+    query: () => ({
+      chunks: [{ fingerprint: 'CITE', pageIndex: 11, pageNumber: 12, score: 9, chunk: { id: 'chunk-12', pageId: 'p12', pageNumber: 12, section: 'Section 4.2', text: 'Monthly inspection is required.' } }],
+      completeness: { processedPages: 12, totalPages: 12, isPartial: false }
+    }),
+    ask: async (_provider, _question, _parts, options) => {
+      const id = options.context.match(/\[SOURCE\s+([^\s|]+)/)?.[1];
+      assert.match(id, /^R[A-Z0-9]+S1$/);
+      return JSON.stringify({ answer: `Inspect monthly [${id}]. Keep [PUBLIC NOTE].`, citationIds: [id], suggestedFollowUps: [], usedGeneralKnowledge: false });
+    }
+  });
+  await delay(10);
+  const result = await env.api.ask('What is required?', { scope: 'all' });
+  assert.equal(result.citations.length, 1);
+  assert.doesNotMatch(result.text, /R[A-Z0-9]+S1/);
+  assert.match(result.text, /\[PUBLIC NOTE\]/);
+  const cleanedVariants = env.api.__test.documentChatVisibleAnswer('Use [SOURCE ID: RTREQMTCK3M6NRSZI5LS1] and Citation RTREQMTCK3M6NRSZI5LS1. Preserve [FIELD NOTE].', ['RTREQMTCK3M6NRSZI5LS1']);
+  assert.doesNotMatch(cleanedVariants, /RTREQMTCK3M6NRSZI5LS1/);
+  assert.match(cleanedVariants, /\[FIELD NOTE\]/);
+  const rendered = env.document.elements.get('docChatMessages').innerHTML;
+  assert.doesNotMatch(rendered, />\s*\[?R[A-Z0-9]+S1\]?/);
+  assert.match(rendered, /Page 12 · Section 4\.2/);
+  assert.equal(await env.api.navigateCitation(result.citations[0]), true);
+  assert.equal(env.state.currentPageId, 'p12');
 });
 
 await check('Referential follow-up reuses the prior second requirement source without ID collision', async () => {

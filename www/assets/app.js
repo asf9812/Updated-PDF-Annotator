@@ -3439,7 +3439,7 @@ renderAiMarkdown=function(text=''){
   src=src.replace(/```(?:latex|tex|math)\s*\n([\s\S]*?)```/gi,(m,body)=>{let math=String(body||'').trim();if(!/^\\\[|^\$\$/.test(math))math=`\\[${math}\\]`;const token=`PDFSTUDIOMATHBLOCK${blocks.length}TOKEN`;blocks.push(math);return `\n${token}\n`});
   src=src.replace(/\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$/g,m=>{const token=`PDFSTUDIOMATHBLOCK${blocks.length}TOKEN`;blocks.push(m);return `\n${token}\n`});
   let html=_renderAiMarkdownV238(src);
-  blocks.forEach((math,i)=>{const token=`PDFSTUDIOMATHBLOCK${i}TOKEN`,safe=escapeHtml(math);html=html.replace(new RegExp(`<p>${token}<\\/p>`,'g'),`<div class="ai-math-display">${safe}</div>`).replace(new RegExp(token,'g'),safe)});
+  blocks.forEach((math,i)=>{const token=`PDFSTUDIOMATHBLOCK${i}TOKEN`,safe=escapeHtml(math);html=html.replace(new RegExp(`<p>${token}<\\/p>`,'g'),()=>`<div class="ai-math-display">${safe}</div>`).replace(new RegExp(token,'g'),()=>safe)});
   return html;
 };
 
@@ -5498,21 +5498,35 @@ var createAiJob, updateAiJob, cancelAiJob, syncAiJobsBadge, openAiJobsManagerMod
     });
   }
 
+  function geminiThinkingCapability(model) {
+    if (GEMINI_MODEL_CAPABILITIES[model]) return GEMINI_MODEL_CAPABILITIES[model];
+    const label = GEMINI_MODELS.find(item => item[0] === model)?.[1] || String(model || "Gemini model");
+    return {
+      name: label,
+      supportedThinkingLevels: ["default"],
+      defaultThinkingLevel: "default",
+      supportsMinimal: false,
+      supportsCustomThinkingBudget: false,
+      description: "This model uses its provider default; no configurable thinking levels are declared."
+    };
+  }
+
   function getGeminiThinkingLevel(model) {
-    return state.geminiThinkingLevels?.[model] || "default";
+    const level = state.geminiThinkingLevels?.[model] || "default";
+    return geminiThinkingCapability(model).supportedThinkingLevels.includes(level) ? level : "default";
   }
 
   function setGeminiThinkingLevel(model, level) {
     if (!state.geminiThinkingLevels) state.geminiThinkingLevels = {};
-    state.geminiThinkingLevels[model] = level;
+    state.geminiThinkingLevels[model] = geminiThinkingCapability(model).supportedThinkingLevels.includes(level) ? level : "default";
     safeStorage.set("pdfstudio-gemini-thinking-levels", JSON.stringify(state.geminiThinkingLevels));
   }
 
   function formatGeminiThinkingPayload(model, requestedLevel) {
     const lvl = requestedLevel || getGeminiThinkingLevel(model);
     if (!lvl || lvl === "default") return null;
-    const cap = GEMINI_MODEL_CAPABILITIES[model];
-    if (cap && !cap.supportedThinkingLevels.includes(lvl)) {
+    const cap = geminiThinkingCapability(model);
+    if (!cap.supportedThinkingLevels.includes(lvl)) {
       console.warn("Thinking level " + lvl + " not supported for " + model + "; using model default");
       return null;
     }
@@ -5521,6 +5535,49 @@ var createAiJob, updateAiJob, cancelAiJob, syncAiJobsBadge, openAiJobsManagerMod
         thinkingLevel: lvl.toUpperCase()
       }
     };
+  }
+
+  const OPENAI_REASONING_LEVELS = ["default", "low", "medium", "high"];
+  const OPENAI_MODEL_CAPABILITIES = Object.fromEntries(OPENAI_MODELS.map(([id, name]) => [id, {
+    name,
+    supportedReasoningLevels: /^gpt-5\./.test(id) ? OPENAI_REASONING_LEVELS.slice() : ["default"],
+    description: /^gpt-5\./.test(id)
+      ? "Model Default, Low, Medium, and High reasoning effort supported through the Responses API."
+      : "This model uses its provider default; no configurable reasoning levels are declared."
+  }]));
+
+  if (!state.openaiReasoningLevels) {
+    state.openaiReasoningLevels = safeJsonGet("pdfstudio-openai-reasoning-levels", {});
+  }
+
+  function openAiReasoningCapability(model) {
+    return OPENAI_MODEL_CAPABILITIES[model] || {
+      name: String(model || "OpenAI model"),
+      supportedReasoningLevels: ["default"],
+      description: "This model uses its provider default; no configurable reasoning levels are declared."
+    };
+  }
+
+  function getOpenAiReasoningLevel(model) {
+    const level = state.openaiReasoningLevels?.[model] || "default";
+    return openAiReasoningCapability(model).supportedReasoningLevels.includes(level) ? level : "default";
+  }
+
+  function setOpenAiReasoningLevel(model, level) {
+    if (!state.openaiReasoningLevels) state.openaiReasoningLevels = {};
+    state.openaiReasoningLevels[model] = openAiReasoningCapability(model).supportedReasoningLevels.includes(level) ? level : "default";
+    safeStorage.set("pdfstudio-openai-reasoning-levels", JSON.stringify(state.openaiReasoningLevels));
+  }
+
+  function formatOpenAiReasoningPayload(model, requestedLevel) {
+    const level = requestedLevel || getOpenAiReasoningLevel(model);
+    if (!level || level === "default") return null;
+    const capability = openAiReasoningCapability(model);
+    if (!capability.supportedReasoningLevels.includes(level)) {
+      console.warn("Reasoning level " + level + " not supported for " + model + "; using model default");
+      return null;
+    }
+    return { reasoning: { effort: level } };
   }
 
   // ----- 3. Gemini Retry, Fallback Reliability & Error Categorization -----
@@ -5592,9 +5649,18 @@ var createAiJob, updateAiJob, cancelAiJob, syncAiJobsBadge, openAiJobsManagerMod
     while (attempt <= maxRetries) {
       try {
         const thinkingPayload = formatGeminiThinkingPayload(currentModel);
+        const reasoningPayload = formatOpenAiReasoningPayload(currentModel);
         const reqPayload = { ...payload, model: currentModel };
         if (thinkingPayload && currentModel.startsWith("gemini")) {
-          reqPayload.generationConfig = { ...(reqPayload.generationConfig || {}), ...thinkingPayload };
+          if (reqPayload.request && typeof reqPayload.request === "object") {
+            reqPayload.request = { ...reqPayload.request, generationConfig: { ...(reqPayload.request.generationConfig || {}), ...thinkingPayload } };
+          } else {
+            reqPayload.generationConfig = { ...(reqPayload.generationConfig || {}), ...thinkingPayload };
+          }
+        }
+        if (reasoningPayload && currentModel.startsWith("gpt-")) {
+          if (reqPayload.request && typeof reqPayload.request === "object") reqPayload.request = { ...reqPayload.request, ...reasoningPayload };
+          else Object.assign(reqPayload, reasoningPayload);
         }
 
         const res = await _hostedAiJsonBase(endpoint, reqPayload, signal);
@@ -5631,7 +5697,7 @@ var createAiJob, updateAiJob, cancelAiJob, syncAiJobsBadge, openAiJobsManagerMod
   };
 
   const _personalGeminiJsonBase = personalGeminiJson;
-  personalGeminiJson = async function(model, payload, key, signal, options = {}) {
+  personalGeminiJson = async function(model, payload, signal, options = {}) {
     const job = options.job;
     const maxRetries = 2;
     let attempt = 0;
@@ -5646,7 +5712,7 @@ var createAiJob, updateAiJob, cancelAiJob, syncAiJobsBadge, openAiJobsManagerMod
           reqPayload.generationConfig = { ...(reqPayload.generationConfig || {}), ...thinkingPayload };
         }
 
-        const res = await _personalGeminiJsonBase(currentModel, reqPayload, key, signal);
+        const res = await _personalGeminiJsonBase(currentModel, reqPayload, signal);
         if (usedFallback && job) {
           job.usedFallbackModel = currentModel;
         }
@@ -5677,6 +5743,14 @@ var createAiJob, updateAiJob, cancelAiJob, syncAiJobsBadge, openAiJobsManagerMod
         await new Promise(r => setTimeout(r, backoffMs));
       }
     }
+  };
+
+  const _personalOpenAiJsonBase = personalOpenAiJson;
+  personalOpenAiJson = async function(payload, signal) {
+    const currentModel = String(payload?.model || state.openaiModel || "gpt-5.6");
+    const reasoningPayload = formatOpenAiReasoningPayload(currentModel);
+    const reqPayload = reasoningPayload ? { ...payload, ...reasoningPayload } : { ...payload };
+    return _personalOpenAiJsonBase(reqPayload, signal);
   };
 
   // ----- 5. Unified Background AI Job Manager -----
@@ -8665,7 +8739,7 @@ Provide a 3-4 sentence comprehensive executive engineering summary of the entire
         viewPane.appendChild(select);
       }
 
-      // Add Gemini Fallback Model, Cross-Provider Fallback & Per-Model Thinking Levels to AI tab
+      // Add Gemini fallback, cross-provider fallback, and current-model reasoning controls to the AI tab.
       const aiPane = document.querySelector('[data-pref-pane="ai"] .pref-section:nth-child(2) .pref-grid');
       if (aiPane && !document.getElementById("setGeminiFallbackModel")) {
         const fbLabel = document.createElement("label");
@@ -8689,23 +8763,53 @@ Provide a 3-4 sentence comprehensive executive engineering summary of the entire
         aiPane.appendChild(crossWrap);
       }
 
-      // Per-model Thinking Levels card in AI pane
-      const aiSectionBody = document.querySelector('[data-pref-pane="ai"] .pref-section:nth-child(2) .pref-section-body');
-      if (aiSectionBody && !document.getElementById("prefThinkingLevelsCard")) {
-        const card = document.createElement("div");
-        card.id = "prefThinkingLevelsCard";
-        card.style.marginTop = "14px";
-        card.style.padding = "10px 12px";
-        card.style.background = "#141c24";
-        card.style.border = "1px solid #2b3844";
-        card.style.borderRadius = "8px";
-        let rowsHtml = "";
-        for (const [mId, cap] of Object.entries(GEMINI_MODEL_CAPABILITIES)) {
-          const curLvl = getGeminiThinkingLevel(mId);
-          rowsHtml += '            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:11px">              <div>                <b>' + escapeHtml(cap.name) + '</b>                <div style="font-size:9.5px;color:#94a3b8">' + escapeHtml(cap.description) + '</div>              </div>              <select class="set-model-thinking" data-model="' + mId + '" style="font-size:10.5px;padding:2px 6px">                ' + cap.supportedThinkingLevels.map(lvl => '<option value="' + lvl + '" ' + (lvl === curLvl ? "selected" : "") + '>' + (lvl === "default" ? "Model Default" : (lvl.charAt(0).toUpperCase() + lvl.slice(1))) + '</option>').join("") + '              </select>            </div>          ';
-        }
-        card.innerHTML = '          <div style="font-weight:700;font-size:11px;color:#f1f5f9;margin-bottom:6px">Per-Model Gemini Thinking Level</div>          ' + rowsHtml + '          <div style="font-size:9.5px;color:#94a3b8;margin-top:6px">Thinking level controls the depth of internal reasoning before generating answers. Minimal is optimal for fast document extraction on 3.5 Flash-Lite, while High provides maximum depth for complex engineering specifications.</div>        ';
-        aiSectionBody.appendChild(card);
+      const geminiThinkingDraft = { ...(state.geminiThinkingLevels || {}) };
+      const openAiReasoningDraft = { ...(state.openaiReasoningLevels || {}) };
+      const levelLabel = level => level === "default" ? "Model Default" : level.charAt(0).toUpperCase() + level.slice(1);
+      const insertCurrentModelControl = ({ modelId, selectId, labelText, provider }) => {
+        const modelSelect = document.getElementById(modelId);
+        if (!aiPane || !modelSelect || document.getElementById(selectId)) return null;
+        const label = document.createElement("label");
+        label.textContent = labelText;
+        const wrap = document.createElement("div");
+        wrap.style.display = "grid";
+        wrap.style.gap = "4px";
+        const select = document.createElement("select");
+        select.id = selectId;
+        const help = document.createElement("div");
+        help.className = "pref-help";
+        help.style.margin = "0";
+        help.style.fontSize = "9.5px";
+        wrap.appendChild(select);
+        wrap.appendChild(help);
+        const anchor = modelSelect.nextSibling;
+        aiPane.insertBefore(label, anchor);
+        aiPane.insertBefore(wrap, anchor);
+        const render = () => {
+          const model = modelSelect.value;
+          const capability = provider === "gemini" ? geminiThinkingCapability(model) : openAiReasoningCapability(model);
+          const levels = provider === "gemini" ? capability.supportedThinkingLevels : capability.supportedReasoningLevels;
+          const draft = provider === "gemini" ? geminiThinkingDraft : openAiReasoningDraft;
+          const saved = provider === "gemini" ? getGeminiThinkingLevel(model) : getOpenAiReasoningLevel(model);
+          const current = levels.includes(draft[model]) ? draft[model] : saved;
+          draft[model] = levels.includes(current) ? current : "default";
+          select.innerHTML = levels.map(level => '<option value="' + level + '" ' + (level === draft[model] ? "selected" : "") + '>' + levelLabel(level) + '</option>').join("");
+          select.value = draft[model];
+          select.disabled = levels.length <= 1;
+          help.textContent = capability.description;
+          select.title = capability.description;
+        };
+        select.addEventListener("change", () => {
+          const draft = provider === "gemini" ? geminiThinkingDraft : openAiReasoningDraft;
+          draft[modelSelect.value] = select.value;
+        });
+        modelSelect.addEventListener("change", render);
+        render();
+        return { modelSelect, select, render };
+      };
+      if (aiPane) {
+        insertCurrentModelControl({ modelId: "setGeminiModel", selectId: "setGeminiThinkingLevel", labelText: "Gemini thinking level", provider: "gemini" });
+        insertCurrentModelControl({ modelId: "setOpenAiModel", selectId: "setOpenAiReasoningLevel", labelText: "OpenAI reasoning level", provider: "openai" });
       }
 
       // Add Desktop PDF Handler & Document Intelligence Diagnostics to Advanced pane
@@ -8764,10 +8868,14 @@ Provide a 3-4 sentence comprehensive executive engineering summary of the entire
             state.allowCrossProviderFallback = cpf.checked;
             safeStorage.set("pdfstudio-cross-provider-fallback", state.allowCrossProviderFallback ? "1" : "0");
           }
-          $$(".set-model-thinking").forEach(sel => {
-            const m = sel.dataset.model;
-            if (m) setGeminiThinkingLevel(m, sel.value);
-          });
+          const currentGeminiModel = $("#setGeminiModel")?.value;
+          const currentGeminiLevel = $("#setGeminiThinkingLevel")?.value;
+          if (currentGeminiModel && currentGeminiLevel) geminiThinkingDraft[currentGeminiModel] = currentGeminiLevel;
+          const currentOpenAiModel = $("#setOpenAiModel")?.value;
+          const currentOpenAiLevel = $("#setOpenAiReasoningLevel")?.value;
+          if (currentOpenAiModel && currentOpenAiLevel) openAiReasoningDraft[currentOpenAiModel] = currentOpenAiLevel;
+          Object.entries(geminiThinkingDraft).forEach(([model, level]) => setGeminiThinkingLevel(model, level));
+          Object.entries(openAiReasoningDraft).forEach(([model, level]) => setOpenAiReasoningLevel(model, level));
           if (typeof prevClick === "function") prevClick.call(saveBtn, e);
         };
       }

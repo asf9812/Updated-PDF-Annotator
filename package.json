@@ -1,13 +1,13 @@
 {
   "name": "pdf-studio-engineering-aistudio",
-  "version": "3.0.0-m3.12",
+  "version": "3.0.0-m3.13",
   "private": true,
   "description": "PDF Studio Engineering Review v3.0 AI Studio hosted PWA with Document Intelligence, persistent cited Document Chat, secure AI proxy, and desktop PDF file handling",
   "scripts": {
     "dev": "node server.mjs",
     "build": "echo 'Build complete'",
     "lint": "node --check server.mjs && node --check www/assets/app.js && node --check www/assets/document-chat.js && node --check www/assets/pwa-shell.js && node --check www/service-worker.js",
-    "test": "node tests/document-chat-regression.mjs && node tests/document-chat-runtime.mjs && node tests/preferences-thinking-runtime.mjs",
+    "test": "node tests/document-chat-regression.mjs && node tests/document-chat-runtime.mjs && node tests/preferences-thinking-runtime.mjs && node tests/m313-math-citation-provider-runtime.mjs",
     "start": "node server.mjs"
   },
   "engines": {

@@ -515,11 +515,25 @@ Every citationIds value must match a supplied SOURCE ID. If the supplied evidenc
       if (start >= 0 && end > start) parsed = JSON.parse(cleaned.slice(start, end + 1).replace(/,\s*([}\]])/g, '$1'));
     } catch {}
     const answer = String(parsed?.answer || text || 'The model returned no answer.').trim();
-    const candidates = Array.isArray(parsed?.citationIds) ? parsed.citationIds : (answer.match(/\b(?:S\d+|R[A-Z0-9]+S\d+)\b/gi) || []);
+    const answerCitationIds = answer.match(/\b(?:S\d+|R[A-Z0-9]+S\d+)\b/gi) || [];
+    const candidates = [...(Array.isArray(parsed?.citationIds) ? parsed.citationIds : []), ...answerCitationIds];
     const citationIds = [...new Set(candidates.map(x => String(x).toUpperCase()))].filter(id => evidence.allowedIds.has(id));
     const citations = citationIds.map(id => evidence.citations.find(c => c.id === id)).filter(Boolean);
     const suggestedFollowUps = (Array.isArray(parsed?.suggestedFollowUps) ? parsed.suggestedFollowUps : []).map(x => String(x).trim()).filter(Boolean).slice(0, 3);
-    return { answer, citations, suggestedFollowUps, usedGeneralKnowledge: Boolean(parsed?.usedGeneralKnowledge) };
+    return { answer: documentChatVisibleAnswer(answer, citationIds), citations, suggestedFollowUps, usedGeneralKnowledge: Boolean(parsed?.usedGeneralKnowledge) };
+  }
+
+  function documentChatVisibleAnswer(answer, citationsOrIds = []) {
+    const ids = [...new Set((citationsOrIds || []).map(item => String(item?.id || item || '').trim().toUpperCase()).filter(Boolean))];
+    let visible = String(answer || '');
+    for (const id of ids) {
+      const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      visible = visible
+        .replace(new RegExp(`\\[\\s*(?:(?:SOURCE|CITATION)(?:\\s+ID)?\\s*[:#-]?\\s*)?${escaped}\\s*\\]`, 'gi'), '')
+        .replace(new RegExp(`\\b(?:SOURCE|CITATION)(?:\\s+ID)?\\s*[:#-]?\\s*${escaped}\\b`, 'gi'), '')
+        .replace(new RegExp(`(^|[^A-Za-z0-9])${escaped}(?=$|[^A-Za-z0-9])`, 'gi'), '$1');
+    }
+    return visible.replace(/[ \t]+([,.;:!?])/g, '$1').replace(/(?:[ \t]*\n){3,}/g, '\n\n').trim();
   }
 
   function priorCitedAssistant(conversation) {
@@ -620,6 +634,37 @@ Every citationIds value must match a supplied SOURCE ID. If the supplied evidenc
     return `<div class="doc-chat-citations">${citations.map(c => `<button type="button" class="doc-chat-citation" data-doc-chat-message="${escapeHtml(messageId || '')}" data-doc-chat-citation="${escapeHtml(c.id)}" title="Open ${escapeHtml(citationDisplayLabel(c))}">${escapeHtml(citationDisplayLabel(c))}</button>`).join('')}</div>`;
   }
 
+  function documentChatMessageRenderSignature(message, fingerprint) {
+    const citationIds = validateDocumentChatCitations(message.citations, fingerprint).map(c => c.id).join(',');
+    const basis = [message.id, message.role, message.status, message.statusText, message.text, citationIds, ...(message.suggestedFollowUps || [])].join('\u001f');
+    let hash = 2166136261;
+    for (const char of basis) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+    return (hash >>> 0).toString(36);
+  }
+
+  function renderDocumentChatMessageHtml(message, fingerprint) {
+    const statusClass = message.status === 'running' || message.status === 'preparing' ? ' running' : message.status === 'failed' ? ' error' : message.status === 'cancelled' ? ' cancelled' : '';
+    const visibleAnswer = documentChatVisibleAnswer(message.text || '', message.citations || []);
+    const body = message.status === 'running' || message.status === 'preparing'
+      ? `<span class="doc-chat-working">${escapeHtml(message.statusText || 'Retrieving document evidence…')}</span>`
+      : (message.role === 'assistant' ? renderAiMarkdown(visibleAnswer) : `<p>${escapeHtml(message.text || '').replace(/\n/g, '<br>')}</p>`);
+    const meta = [message.role === 'assistant' ? (message.providerLabel || 'Document Chat') : 'You', message.scopeLabel, message.createdAt ? new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''].filter(Boolean).join(' · ');
+    const followups = message.role === 'assistant' && message.status === 'completed' && message.suggestedFollowUps?.length ? `<div class="doc-chat-followups">${message.suggestedFollowUps.map(q => `<button type="button" data-doc-chat-followup="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join('')}</div>` : '';
+    return `<article class="doc-chat-message ${message.role}${statusClass}" data-chat-message-id="${escapeHtml(message.id)}"><div class="doc-chat-message-meta">${escapeHtml(meta)}</div><div class="doc-chat-bubble">${body}</div>${message.role === 'assistant' ? renderCitationButtons(validateDocumentChatCitations(message.citations, fingerprint), message.id) : ''}${followups}</article>`;
+  }
+
+  function finishDocumentChatMathPrint(element, message, signature = '') {
+    if (!element || message?.role !== 'assistant' || message?.status !== 'completed') return false;
+    const visibleAnswer = documentChatVisibleAnswer(message.text || '', message.citations || []);
+    const detectableMath = visibleAnswer.replace(/```(?!\s*(?:latex|tex|math)\b)[\s\S]*?```/gi, '').replace(/`[^`\n]*`/g, '');
+    if (typeof hasLatexV238 !== 'function' || !hasLatexV238(detectableMath)) return false;
+    const bubble = element.matches?.('.doc-chat-bubble') ? element : element.querySelector?.('.doc-chat-bubble');
+    if (!bubble || bubble.dataset.docChatMathSignature === signature) return false;
+    bubble.dataset.docChatMathSignature = signature;
+    if (typeof scheduleMathTypesetV238 === 'function') scheduleMathTypesetV238(bubble);
+    return true;
+  }
+
   function renderDocumentChatMessages() {
     const root = $('#docChatMessages');
     if (!root) return;
@@ -639,15 +684,30 @@ Every citationIds value must match a supplied SOURCE ID. If the supplied evidenc
       root.innerHTML = '<div class="doc-chat-empty"><b>Ask this PDF a question.</b>Try “Where does this discuss drainage?” or choose a quick action. The full PDF is not sent for ordinary questions.</div>';
       return;
     }
-    root.innerHTML = conversation.messages.map(message => {
-      const statusClass = message.status === 'running' || message.status === 'preparing' ? ' running' : message.status === 'failed' ? ' error' : message.status === 'cancelled' ? ' cancelled' : '';
-      const body = message.status === 'running' || message.status === 'preparing'
-        ? `<span class="doc-chat-working">${escapeHtml(message.statusText || 'Retrieving document evidence…')}</span>`
-        : (message.role === 'assistant' ? renderAiMarkdown(message.text || '') : `<p>${escapeHtml(message.text || '').replace(/\n/g, '<br>')}</p>`);
-      const meta = [message.role === 'assistant' ? (message.providerLabel || 'Document Chat') : 'You', message.scopeLabel, message.createdAt ? new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''].filter(Boolean).join(' · ');
-      const followups = message.role === 'assistant' && message.status === 'completed' && message.suggestedFollowUps?.length ? `<div class="doc-chat-followups">${message.suggestedFollowUps.map(q => `<button type="button" data-doc-chat-followup="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join('')}</div>` : '';
-      return `<article class="doc-chat-message ${message.role}${statusClass}" data-chat-message-id="${escapeHtml(message.id)}"><div class="doc-chat-message-meta">${escapeHtml(meta)}</div><div class="doc-chat-bubble">${body}</div>${message.role === 'assistant' ? renderCitationButtons(validateDocumentChatCitations(message.citations, fingerprint), message.id) : ''}${followups}</article>`;
-    }).join('');
+    const canPatchMessages = typeof document.createElement === 'function' && typeof root.appendChild === 'function' && typeof root.replaceChild === 'function' && typeof root.querySelectorAll === 'function';
+    if (!canPatchMessages) {
+      root.innerHTML = conversation.messages.map(message => renderDocumentChatMessageHtml(message, fingerprint)).join('');
+      root.scrollTop = root.scrollHeight;
+      return;
+    }
+    const existing = new Map([...root.querySelectorAll(':scope > .doc-chat-message[data-chat-message-id]')].map(element => [element.dataset.chatMessageId, element]));
+    const retained = new Set();
+    for (const message of conversation.messages) {
+      const signature = documentChatMessageRenderSignature(message, fingerprint);
+      let element = existing.get(message.id) || null;
+      if (!element || element.dataset.docChatRenderSignature !== signature) {
+        const holder = document.createElement('div');
+        holder.innerHTML = renderDocumentChatMessageHtml(message, fingerprint);
+        const replacement = holder.firstElementChild;
+        replacement.dataset.docChatRenderSignature = signature;
+        if (element) root.replaceChild(replacement, element);
+        element = replacement;
+        finishDocumentChatMathPrint(element, message, signature);
+      }
+      root.appendChild(element);
+      retained.add(message.id);
+    }
+    for (const [messageId, element] of existing) if (!retained.has(messageId)) element.remove();
     root.scrollTop = root.scrollHeight;
   }
 
@@ -1094,7 +1154,11 @@ Every citationIds value must match a supplied SOURCE ID. If the supplied evidenc
       validDocumentChatSelection,
       storeDocumentChatSelectionCapture,
       clearDocumentChatSelection,
-      citationStableSourceId
+      citationStableSourceId,
+      parseDocumentChatResponse,
+      documentChatVisibleAnswer,
+      documentChatMessageRenderSignature,
+      finishDocumentChatMathPrint
     },
     get activeFingerprint() { return state.documentChatActiveFingerprint; }
   };

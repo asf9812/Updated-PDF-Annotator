@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
 import fs from "node:fs";
 import vm from "node:vm";
 
@@ -10,14 +9,8 @@ const app = fs.readFileSync(appPath, "utf8");
 const chat = fs.readFileSync(chatPath, "utf8");
 const sw = fs.readFileSync(swPath, "utf8");
 
-const acceptedAppHash = "b404a440d9eca552663299acf976afc3dcec8f8a65e0012f1670c63592775aa4";
-const acceptedChatHash = "8c9e3cb9c711928ce305b51a85b331e2d6269ac007b3cabf274082282f2f694d";
 const oldSettingsBinding = "bind('settingsBtn','click',openSettings);";
 const newSettingsBinding = "bind('settingsBtn','click',()=>openSettings());";
-
-function sha256(value) {
-  return crypto.createHash("sha256").update(value).digest("hex");
-}
 
 function sourceBetween(start, end) {
   const from = app.indexOf(start);
@@ -70,15 +63,35 @@ class FakeElement {
   }
 
   appendChild(child) {
+    if (child.parentNode) child.parentNode.children = child.parentNode.children.filter(item => item !== child);
     this.children.push(child);
     child.parentNode = this;
     if (child.id) this.ownerDocument.register(child);
     return child;
   }
 
+  insertBefore(child, anchor) {
+    if (child.parentNode) child.parentNode.children = child.parentNode.children.filter(item => item !== child);
+    const index = anchor ? this.children.indexOf(anchor) : -1;
+    if (index >= 0) this.children.splice(index, 0, child); else this.children.push(child);
+    child.parentNode = this;
+    if (child.id) this.ownerDocument.register(child);
+    return child;
+  }
+
+  get nextSibling() {
+    if (!this.parentNode) return null;
+    const index = this.parentNode.children.indexOf(this);
+    return index >= 0 ? this.parentNode.children[index + 1] || null : null;
+  }
+
   addEventListener(type, handler) {
     if (!this.listeners.has(type)) this.listeners.set(type, []);
     this.listeners.get(type).push(handler);
+  }
+
+  dispatch(type) {
+    for (const handler of this.listeners.get(type) || []) handler({ currentTarget: this, target: this });
   }
 
   click() {
@@ -91,7 +104,6 @@ class FakeDocument {
   constructor() {
     this.elements = new Map();
     this.selectors = new Map();
-    this.thinkingSelects = [];
     this.settingsButton = new FakeElement("button", this);
     this.settingsButton.id = "settingsBtn";
   }
@@ -114,9 +126,6 @@ class FakeDocument {
   }
 
   querySelectorAll(selector) {
-    if (selector === ".set-model-thinking") {
-      return [...this.thinkingSelects];
-    }
     if (selector === "#modalRoot [data-modal-val]") return this.saveButton ? [this.saveButton] : [];
     return [];
   }
@@ -144,15 +153,13 @@ class FakeDocument {
       if (model) select.dataset.model = model;
       select._innerHTML = match[2];
       select.value = optionValue(match[2]);
-      if (select.className.split(/\s+/).includes("set-model-thinking")) this.thinkingSelects.push(select);
       parent.appendChild(select);
     }
   }
 
-  preparePreferences() {
+  preparePreferences(state) {
     this.elements = new Map([["settingsBtn", this.settingsButton]]);
     this.selectors = new Map();
-    this.thinkingSelects = [];
     const viewGrid = this.createElement("div");
     const aiGrid = this.createElement("div");
     const aiBody = this.createElement("div");
@@ -166,14 +173,16 @@ class FakeDocument {
       ["setAiProvider", "Default AI provider"],
       ["setGeminiAccess", "Gemini access"],
       ["setGeminiModel", "Gemini model"],
-      ["setGeminiPersonalKey", "Personal Gemini fallback key"],
+      ["setGeminiKey", "Personal Gemini fallback key"],
       ["setOpenAiAccess", "OpenAI access"],
       ["setOpenAiModel", "OpenAI model"],
-      ["setOpenAiPersonalKey", "Personal OpenAI fallback key"]
+      ["setOpenAiKey", "Personal OpenAI fallback key"]
     ]) {
       const control = this.createElement("select");
       control.id = id;
       control.textContent = label;
+      if (id === "setGeminiModel") control.value = state.geminiModel;
+      if (id === "setOpenAiModel") control.value = state.openaiModel;
       aiGrid.appendChild(control);
     }
 
@@ -203,7 +212,7 @@ const reliabilitySource = sourceBetween(
   "  function sanitizeModelId(val)",
   "  // ----- 5. Unified Background AI Job Manager -----"
 );
-const modelsSource = sourceBetween("const GEMINI_MODELS=[", "const OPENAI_MODELS=[");
+const modelsSource = sourceBetween("const GEMINI_MODELS=[", "function modelOptions(list,current)");
 const settingsUpgradeSource = sourceBetween(
   "  const _openSettingsBase = openSettings;",
   "  // ----- 10. Smoke Tests & Regression Invariant Checks -----"
@@ -211,7 +220,8 @@ const settingsUpgradeSource = sourceBetween(
 
 function createContext(storage, document = new FakeDocument(), bases = {}) {
   const state = {
-    geminiModel: "gemini-3.7-flash",
+    geminiModel: storage.get("pdfstudio-gemini-model", "gemini-3.7-flash"),
+    openaiModel: storage.get("pdfstudio-openai-model", "gpt-5.6"),
     geminiFallbackModel: "gemini-2.5-flash",
     allowCrossProviderFallback: true,
     largeDocSetting: "auto"
@@ -233,6 +243,7 @@ function createContext(storage, document = new FakeDocument(), bases = {}) {
     clearTimeout,
     hostedAiJson: bases.hostedAiJson || (async () => ({ ok: true })),
     personalGeminiJson: bases.personalGeminiJson || (async () => ({ ok: true })),
+    personalOpenAiJson: bases.personalOpenAiJson || (async () => ({ ok: true })),
     updateAiJob() {},
     updateLargeDocModeStatus() {},
     openDocIntelligenceDiagnosticsModal() {},
@@ -257,7 +268,13 @@ async function openViaRealGear(storage, handlerExpression = extractSettingsHandl
   const runtime = createContext(storage);
   const { context, document } = runtime;
   context.openSettings = function basePreferencesRenderer() {
-    document.preparePreferences();
+    document.preparePreferences(runtime.state);
+    document.saveButton.onclick = () => {
+      runtime.state.geminiModel = document.getElementById("setGeminiModel").value;
+      runtime.state.openaiModel = document.getElementById("setOpenAiModel").value;
+      storage.set("pdfstudio-gemini-model", runtime.state.geminiModel);
+      storage.set("pdfstudio-openai-model", runtime.state.openaiModel);
+    };
     return document;
   };
 
@@ -287,14 +304,16 @@ await test("Settings gear resolves the final Preferences renderer at invocation 
   const { document } = await openViaRealGear(makeStorage());
   assert.ok(document.getElementById("setGeminiFallbackModel"));
   assert.ok(document.getElementById("setCrossProviderFallback"));
-  assert.ok(document.getElementById("prefThinkingLevelsCard"));
+  assert.ok(document.getElementById("setGeminiThinkingLevel"));
+  assert.ok(document.getElementById("setOpenAiReasoningLevel"));
 });
 
 await test("Regression harness detects the obsolete captured-renderer failure mode", async () => {
   const { document } = await openViaRealGear(makeStorage(), "openSettings");
   assert.equal(document.getElementById("setGeminiFallbackModel"), null);
   assert.equal(document.getElementById("setCrossProviderFallback"), null);
-  assert.equal(document.getElementById("prefThinkingLevelsCard"), null);
+  assert.equal(document.getElementById("setGeminiThinkingLevel"), null);
+  assert.equal(document.getElementById("setOpenAiReasoningLevel"), null);
 });
 
 await test("Rendered AI Preferences include existing and newly augmented controls", async () => {
@@ -304,40 +323,61 @@ await test("Rendered AI Preferences include existing and newly augmented control
   ]) assert.ok(app.includes(text), `Current Preferences source lost ${text}`);
   const { document } = await openViaRealGear(makeStorage());
   for (const id of [
-    "setAiProvider", "setGeminiAccess", "setGeminiModel", "setGeminiPersonalKey",
-    "setGeminiFallbackModel", "setCrossProviderFallback", "prefThinkingLevelsCard",
-    "setOpenAiAccess", "setOpenAiModel", "setOpenAiPersonalKey"
+    "setAiProvider", "setGeminiAccess", "setGeminiModel", "setGeminiKey",
+    "setGeminiFallbackModel", "setCrossProviderFallback", "setGeminiThinkingLevel",
+    "setOpenAiAccess", "setOpenAiModel", "setOpenAiKey", "setOpenAiReasoningLevel"
   ]) assert.ok(document.getElementById(id), `Missing rendered control #${id}`);
-  assert.equal(document.querySelectorAll(".set-model-thinking").length, 4);
+  assert.equal(document.getElementById("prefThinkingLevelsCard"), null);
 });
 
-await test("Per-model Thinking Levels persist through Save, reopen, and reload", async () => {
+await test("Current Gemini/OpenAI controls refresh by model and persist through Save, reopen, and reload", async () => {
   const storage = makeStorage();
   let runtime = await openViaRealGear(storage);
-  const selected = new Map([
-    ["gemini-3.7-flash", "high"],
-    ["gemini-3.5-flash-lite", "minimal"],
-    ["gemini-2.5-pro", "medium"],
-    ["gemini-2.5-flash", "low"]
-  ]);
-  for (const control of runtime.document.querySelectorAll(".set-model-thinking")) {
-    control.value = selected.get(control.dataset.model);
-  }
+  const geminiModel = runtime.document.getElementById("setGeminiModel");
+  const geminiLevel = runtime.document.getElementById("setGeminiThinkingLevel");
+  geminiModel.value = "gemini-3.7-flash"; geminiModel.dispatch("change");
+  assert.match(geminiLevel.innerHTML, /value="high"/);
+  assert.doesNotMatch(geminiLevel.innerHTML, /value="minimal"/);
+  geminiLevel.value = "high"; geminiLevel.dispatch("change");
+  geminiModel.value = "gemini-3.5-flash-lite"; geminiModel.dispatch("change");
+  assert.match(geminiLevel.innerHTML, /value="minimal"/);
+  geminiLevel.value = "minimal"; geminiLevel.dispatch("change");
+  geminiModel.value = "gemini-3.7-flash"; geminiModel.dispatch("change");
+  assert.equal(geminiLevel.value, "high");
+  geminiModel.value = "gemini-3.6-flash"; geminiModel.dispatch("change");
+  assert.equal(geminiLevel.value, "default");
+  assert.equal(geminiLevel.disabled, true);
+  geminiModel.value = "gemini-3.7-flash"; geminiModel.dispatch("change");
+  assert.equal(geminiLevel.value, "high");
+  geminiModel.value = "gemini-3.5-flash-lite"; geminiModel.dispatch("change");
+
+  const openAiModel = runtime.document.getElementById("setOpenAiModel");
+  const openAiLevel = runtime.document.getElementById("setOpenAiReasoningLevel");
+  openAiModel.value = "gpt-5.6"; openAiModel.dispatch("change");
+  openAiLevel.value = "high"; openAiLevel.dispatch("change");
+  openAiModel.value = "gpt-5.4"; openAiModel.dispatch("change");
+  openAiLevel.value = "low"; openAiLevel.dispatch("change");
+  openAiModel.value = "gpt-5.6"; openAiModel.dispatch("change");
+  assert.equal(openAiLevel.value, "high");
+  openAiModel.value = "gpt-5.4"; openAiModel.dispatch("change");
   runtime.document.saveButton.click();
-  assert.deepEqual(JSON.parse(storage.get("pdfstudio-gemini-thinking-levels")), Object.fromEntries(selected));
+  assert.equal(JSON.parse(storage.get("pdfstudio-gemini-thinking-levels"))["gemini-3.7-flash"], "high");
+  assert.equal(JSON.parse(storage.get("pdfstudio-gemini-thinking-levels"))["gemini-3.5-flash-lite"], "minimal");
+  assert.equal(JSON.parse(storage.get("pdfstudio-openai-reasoning-levels"))["gpt-5.6"], "high");
+  assert.equal(JSON.parse(storage.get("pdfstudio-openai-reasoning-levels"))["gpt-5.4"], "low");
 
   runtime.document.settingsButton.click();
   await new Promise(resolve => setTimeout(resolve, 10));
-  assert.deepEqual(
-    Object.fromEntries(runtime.document.querySelectorAll(".set-model-thinking").map(el => [el.dataset.model, el.value])),
-    Object.fromEntries(selected)
-  );
+  assert.equal(runtime.document.getElementById("setGeminiModel").value, "gemini-3.5-flash-lite");
+  assert.equal(runtime.document.getElementById("setGeminiThinkingLevel").value, "minimal");
+  assert.equal(runtime.document.getElementById("setOpenAiModel").value, "gpt-5.4");
+  assert.equal(runtime.document.getElementById("setOpenAiReasoningLevel").value, "low");
 
   runtime = await openViaRealGear(storage);
-  assert.deepEqual(
-    Object.fromEntries(runtime.document.querySelectorAll(".set-model-thinking").map(el => [el.dataset.model, el.value])),
-    Object.fromEntries(selected)
-  );
+  assert.equal(runtime.document.getElementById("setGeminiModel").value, "gemini-3.5-flash-lite");
+  assert.equal(runtime.document.getElementById("setGeminiThinkingLevel").value, "minimal");
+  assert.equal(runtime.document.getElementById("setOpenAiModel").value, "gpt-5.4");
+  assert.equal(runtime.document.getElementById("setOpenAiReasoningLevel").value, "low");
 });
 
 await test("Hosted Gemini requests receive default, minimal, medium, high, and model-specific settings", async () => {
@@ -356,12 +396,13 @@ await test("Hosted Gemini requests receive default, minimal, medium, high, and m
   vm.runInContext("globalThis.__askHosted = hostedAiJson;", dedicated);
 
   for (const model of ["gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-pro", "gemini-3.7-flash"]) {
-    await dedicated.__askHosted("/api/gemini", { model, prompt: "test" }, new AbortController().signal);
+    await dedicated.__askHosted("gemini", { model, request: { contents: [{ parts: [{ text: "test" }] }] } }, new AbortController().signal);
   }
-  assert.equal(captures[0].payload.generationConfig?.thinkingConfig, undefined);
-  assert.equal(captures[1].payload.generationConfig.thinkingConfig.thinkingLevel, "MINIMAL");
-  assert.equal(captures[2].payload.generationConfig.thinkingConfig.thinkingLevel, "MEDIUM");
-  assert.equal(captures[3].payload.generationConfig.thinkingConfig.thinkingLevel, "HIGH");
+  assert.equal(captures[0].payload.request.generationConfig?.thinkingConfig, undefined);
+  assert.equal(captures[1].payload.request.generationConfig.thinkingConfig.thinkingLevel, "MINIMAL");
+  assert.equal(captures[2].payload.request.generationConfig.thinkingConfig.thinkingLevel, "MEDIUM");
+  assert.equal(captures[3].payload.request.generationConfig.thinkingConfig.thinkingLevel, "HIGH");
+  assert.equal(captures[3].payload.generationConfig, undefined);
 });
 
 await test("Personal Gemini requests use the same saved Thinking Level configuration", async () => {
@@ -378,29 +419,32 @@ await test("Personal Gemini requests use the same saved Thinking Level configura
     personalGeminiJson: async (model, payload) => { captures.push({ model, payload }); return { ok: true }; }
   }).context;
   vm.runInContext("globalThis.__askPersonal = personalGeminiJson;", dedicated);
-  await dedicated.__askPersonal("gemini-3.7-flash", { prompt: "first" }, "key", new AbortController().signal);
-  await dedicated.__askPersonal("gemini-2.5-pro", { prompt: "second" }, "key", new AbortController().signal);
+  await dedicated.__askPersonal("gemini-3.7-flash", { prompt: "first" }, new AbortController().signal);
+  await dedicated.__askPersonal("gemini-2.5-pro", { prompt: "second" }, new AbortController().signal);
   assert.equal(captures[0].payload.generationConfig.thinkingConfig.thinkingLevel, "LOW");
   assert.equal(captures[1].payload.generationConfig.thinkingConfig.thinkingLevel, "MEDIUM");
 });
 
-await test("Model capability rules reject unsupported Thinking Levels", async () => {
+await test("Model capability rules reject unsupported Gemini and OpenAI levels", async () => {
   const { context } = createContext(makeStorage());
-  vm.runInContext("globalThis.__formatThinking = formatGeminiThinkingPayload;", context);
+  vm.runInContext("globalThis.__formatThinking = formatGeminiThinkingPayload; globalThis.__formatReasoning = formatOpenAiReasoningPayload;", context);
   assert.equal(context.__formatThinking("gemini-3.7-flash", "minimal"), null);
   assert.equal(context.__formatThinking("gemini-2.5-pro", "minimal"), null);
   assert.equal(context.__formatThinking("gemini-3.5-flash-lite", "minimal").thinkingConfig.thinkingLevel, "MINIMAL");
+  assert.equal(context.__formatThinking("gemini-3.6-flash", "high"), null);
+  assert.equal(context.__formatReasoning("unknown-openai-model", "high"), null);
+  assert.equal(context.__formatReasoning("gpt-5.6", "medium").reasoning.effort, "medium");
 });
 
-await test("Only the intended app.js listener line differs from accepted M3.11 and (13)", async () => {
+await test("Invocation-time binding remains and the obsolete permanent model catalog is removed", async () => {
   assert.ok(app.includes(newSettingsBinding));
   assert.ok(!app.includes(oldSettingsBinding));
-  assert.equal(sha256(app.replace(newSettingsBinding, oldSettingsBinding)), acceptedAppHash);
-  assert.equal(sha256(chat), acceptedChatHash);
+  assert.ok(!app.includes('id = "prefThinkingLevelsCard"'));
+  assert.ok(!app.includes('class="set-model-thinking"'));
 });
 
-await test("M3.12 cache and M1.0 chat schema invariants are preserved", async () => {
-  assert.match(sw, /pdf-studio-v3\.0-aistudio-m3\.12/);
+await test("M3.13 cache and M1.0 chat schema invariants are preserved", async () => {
+  assert.match(sw, /pdf-studio-v3\.0-aistudio-m3\.13/);
   assert.match(sw, /pathname\.startsWith\('\/api\/'\)/);
   assert.match(sw, /caches\.keys\(\)/);
   assert.match(sw, /caches\.match\('\.\/index\.html'\)/);

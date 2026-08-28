@@ -1,3 +1,22 @@
+# v3.0 AI Studio M3.13 — MathPrint, Citations, and Current-Model Reasoning Corrective
+
+## Document Chat presentation
+- Routes completed assistant bubbles through the existing MathPrint/MathJax scheduler using keyed message updates so unchanged history is not repeatedly typeset.
+- Preserves inline and display LaTeX delimiters correctly, including `$$...$$`, while MathJax continues skipping ordinary code blocks.
+- Removes only known, allow-listed request-scoped citation tokens from visible prose and retains friendly clickable page, sheet, and section citation buttons.
+
+## Current-model reasoning controls
+- Replaces the permanent per-model Gemini catalog with one dynamic control for the currently selected Gemini model.
+- Adds one dynamic OpenAI Reasoning Level control for the currently selected OpenAI model.
+- Retains unsaved choices while switching models and persists Gemini/OpenAI preferences separately per model after Save.
+- Unknown or non-configurable models use Model Default and send no unsupported override.
+
+## Provider payloads and QA
+- Corrects hosted Gemini nesting so `generationConfig.thinkingConfig` is inside the actual `request` object forwarded to Gemini.
+- Adds OpenAI Responses API `reasoning.effort` support to the shared hosted and personal provider paths.
+- Adds executable MathPrint, citation, dynamic Preferences, server-forwarding, personal-provider, default, and unsupported-model regressions.
+- Keeps Document Chat storage at `m1.0` and bumps the service-worker cache to `pdf-studio-v3.0-aistudio-m3.13`.
+
 # v3.0 AI Studio M3.12 — Preferences / Gemini Thinking Level Corrective
 
 ## Preferences wiring
