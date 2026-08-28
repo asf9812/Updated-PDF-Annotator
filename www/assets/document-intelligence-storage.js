@@ -132,7 +132,7 @@
       format: FORMAT,
       formatVersion: FORMAT_VERSION,
       encoding: compressed ? 'gzip' : 'identity',
-      exportedByVersion: BUILD.packageVersion || '3.0.0-m3.21',
+      exportedByVersion: BUILD.packageVersion || '3.0.0-m3.23',
       exportedAt: new Date().toISOString(),
       schemaVersion: portableRecord.schemaVersion,
       fingerprint: portableRecord.fingerprint,
@@ -620,6 +620,7 @@
       isConfigured: () => authProvider ? Boolean(authProvider.isConfigured?.()) : Boolean(legacyClientId),
       isConnected: () => Boolean(accessToken),
       getAccount: () => authProvider?.getAccount?.() || null,
+      getConfigurationStatus: () => authProvider?.getConfigurationStatus?.() || { source: legacyClientId ? 'legacy-injected' : 'none', configured: Boolean(legacyClientId), initialized: Boolean(accessToken), firebaseSignedIn: false, driveConnected: Boolean(accessToken) },
       findBackup,
       backup,
       backupAll,
@@ -776,7 +777,7 @@
     const body = `<div class="doc-intel-storage-manager">
       <section class="doc-intel-storage-summary"><div><b>Document Intelligence</b><span id="docIntelStorageSummary">Reading cached indexes…</span><span id="docIntelSiteStorage">Site storage estimate unavailable</span></div><button id="docIntelStorageRefresh">Refresh Storage</button></section>
       <div class="doc-intel-storage-toolbar"><button id="docIntelExportCurrent">Export Current Index</button><button id="docIntelImport">Import Index</button><button id="docIntelBackupCurrent" disabled>Back Up Current Index</button><button id="docIntelRestoreCurrent" disabled>Restore Current PDF Index</button><button id="docIntelBackupAll" disabled>Back Up All to Drive</button><button id="docIntelBrowseDrive" disabled>Browse/Restore Index Backups</button><button id="docIntelClearAll" class="danger">Clear All Document Intelligence</button></div>
-      <section class="doc-intel-drive-panel"><div><b>Google Drive Backup</b><span id="docIntelDriveAvailability">Checking Google Drive configuration…</span><span class="doc-intel-privacy">Backups may contain extracted PDF text, OCR text, summaries, and document metadata.</span></div><button id="docIntelDriveConnect" disabled>${drive?.isConnected() ? 'Disconnect Google Drive' : 'Connect Google Drive'}</button></section>
+      <section class="doc-intel-drive-panel"><div><b>Google Drive Backup</b><span id="docIntelDriveAvailability">Checking Google Drive configuration…</span><span id="docIntelFirebaseStatus">Firebase status unavailable</span><span class="doc-intel-privacy">Backups may contain extracted PDF text, OCR text, summaries, and document metadata.</span></div><button id="docIntelDriveConnect" disabled>${drive?.isConnected() ? 'Disconnect Google Drive' : 'Connect Google Drive'}</button></section>
       <div id="docIntelStorageList" class="doc-intel-storage-list"></div>
     </div>`;
     const modal = showModal('Document Intelligence Storage', body, [{ text: 'Close', primary: true, value: null }], () => {}, false);
@@ -784,13 +785,30 @@
     setTimeout(async () => {
       const driveConfigured = await drive.refreshConfiguration();
       const driveAvailability = manager.querySelector('#docIntelDriveAvailability');
+      const firebaseStatus = manager.querySelector('#docIntelFirebaseStatus');
       const connectButton = manager.querySelector('#docIntelDriveConnect');
+      const authStatus = drive.getConfigurationStatus?.() || { source: driveConfigured ? 'manual-fallback' : 'none', configured: driveConfigured };
       manager.querySelector('#docIntelBackupCurrent').disabled = !driveConfigured;
       manager.querySelector('#docIntelRestoreCurrent').disabled = !driveConfigured;
       manager.querySelector('#docIntelBackupAll').disabled = !driveConfigured;
       manager.querySelector('#docIntelBrowseDrive').disabled = !driveConfigured;
-      connectButton.disabled = !driveConfigured;
-      driveAvailability.textContent = driveConfigured ? 'Google sign-in is provided by Firebase Authentication. Allow popups when connecting. Cloud backup is off by default and Drive access tokens remain only in memory.' : 'Google Drive backup is unavailable until Firebase Google Authentication is configured for this deployment.';
+      connectButton.disabled = false;
+      connectButton.textContent = driveConfigured ? (drive.isConnected() ? 'Disconnect Google Drive' : 'Connect Google Drive') : 'Setup help';
+      if (authStatus.source === 'ai-studio-native') {
+        driveAvailability.textContent = 'Firebase authentication available through the Google AI Studio integration. Allow popups when connecting; Drive access tokens remain only in memory.';
+      } else if (authStatus.source === 'manual-fallback') {
+        driveAvailability.textContent = 'Firebase authentication available through Advanced / Manual Firebase Configuration. Allow popups when connecting; Drive access tokens remain only in memory.';
+      } else {
+        driveAvailability.textContent = 'Firebase not configured. In Google AI Studio, enable Firebase Firestore & Auth, then reconnect the generated Firebase Authentication integration to PDF Studio.';
+      }
+      if (firebaseStatus) firebaseStatus.textContent = authStatus.initializationFailed
+        ? 'Firebase initialization failed. Open setup help and check the connected Firebase project.'
+        : authStatus.driveConnected ? 'Firebase initialized · Google user signed in · Drive connected'
+        : authStatus.firebaseSignedIn ? 'Firebase initialized · Google user signed in · Drive disconnected'
+        : authStatus.initialized ? 'Firebase initialized · Google user not yet signed in'
+        : authStatus.source === 'ai-studio-native' ? 'Firebase native integration detected'
+        : authStatus.source === 'manual-fallback' ? 'Firebase manual fallback detected'
+        : 'Firebase not configured';
       refreshManager(manager).catch(error => toast(error.message, 'error'));
       manager.querySelector('#docIntelStorageRefresh').onclick = () => refreshManager(manager);
       manager.querySelector('#docIntelExportCurrent').onclick = async () => {
@@ -816,6 +834,10 @@
       };
       connectButton.onclick = async event => {
         try {
+          if (!driveConfigured) {
+            showModal('Google Drive Backup Setup', `<div style="max-width:560px;line-height:1.5"><b>Google AI Studio setup</b><ol><li>Open Settings → Integrations in Google AI Studio.</li><li>Enable Firebase Firestore & Auth for this project.</li><li>Let the AI Studio agent connect its generated Firebase Authentication instance to PDF Studio's Firebase adapter.</li><li>Return here and click Connect Google Drive.</li></ol><div style="margin-top:8px;color:#94a3b8">PDF Studio does not use Firestore for Document Intelligence. Advanced/self-hosted deployments can still use the manual Firebase configuration fallback.</div></div>`, [{ text: 'Close', primary: true, value: null }], () => {}, false);
+            return;
+          }
           const wasConnected = drive.isConnected();
           if (wasConnected) await drive.disconnect(); else await drive.connect();
           const connected = drive.isConnected();
@@ -823,6 +845,12 @@
           driveAvailability.textContent = connected
             ? 'Drive: Connected. The temporary Drive access token is held only in PDF Studio memory.'
             : (wasConnected ? 'Drive: Not connected. The temporary Drive access token was cleared from PDF Studio; Firebase sign-in remains active.' : 'Drive: Not connected. Allow popups for PDF Studio when connecting.');
+          const updatedAuthStatus = drive.getConfigurationStatus?.();
+          if (firebaseStatus && updatedAuthStatus) firebaseStatus.textContent = updatedAuthStatus.driveConnected
+            ? 'Firebase initialized · Google user signed in · Drive connected'
+            : updatedAuthStatus.firebaseSignedIn ? 'Firebase initialized · Google user signed in · Drive disconnected'
+            : updatedAuthStatus.initialized ? 'Firebase initialized · Google user not yet signed in'
+            : updatedAuthStatus.label || 'Firebase status unavailable';
           await refreshManager(manager);
         } catch (error) { toast(error.message, 'error'); }
       };
@@ -891,8 +919,8 @@
 
   function copyVersionInfo() {
     const text = [
-      `${BUILD.productName || 'PDF Studio'} ${BUILD.friendlyVersion || 'M3.21'}`,
-      `Build ${BUILD.packageVersion || '3.0.0-m3.21'}`,
+      `${BUILD.productName || 'PDF Studio'} ${BUILD.friendlyVersion || 'M3.23'}`,
+      `Build ${BUILD.packageVersion || '3.0.0-m3.23'}`,
       `Document Intelligence ${BUILD.documentIntelligenceSchema || INTEL_SCHEMA}`,
       `Document Chat ${BUILD.documentChatSchema || 'm1.0'}`,
       `Portable Index ${BUILD.portableIndexFormatVersion || FORMAT_VERSION}`,
@@ -907,7 +935,7 @@
       const section = root.document.createElement('div');
       section.className = 'pref-section';
       section.id = 'pdfStudioAboutM315';
-      section.innerHTML = `<div class="pref-section-title">About</div><div class="pref-section-body"><div class="pdfstudio-about-grid"><b>${escapeHtml(BUILD.productName || 'PDF Studio')}</b><span>Version ${escapeHtml(BUILD.friendlyVersion || 'M3.21')}</span><span>Build ${escapeHtml(BUILD.packageVersion || '3.0.0-m3.21')}</span><span>Document Intelligence ${escapeHtml(BUILD.documentIntelligenceSchema || INTEL_SCHEMA)}</span><span>Document Chat ${escapeHtml(BUILD.documentChatSchema || 'm1.0')}</span></div><button id="copyPdfStudioVersion" type="button">Copy Version Info</button></div>`;
+      section.innerHTML = `<div class="pref-section-title">About</div><div class="pref-section-body"><div class="pdfstudio-about-grid"><b>${escapeHtml(BUILD.productName || 'PDF Studio')}</b><span>Version ${escapeHtml(BUILD.friendlyVersion || 'M3.23')}</span><span>Build ${escapeHtml(BUILD.packageVersion || '3.0.0-m3.23')}</span><span>Document Intelligence ${escapeHtml(BUILD.documentIntelligenceSchema || INTEL_SCHEMA)}</span><span>Document Chat ${escapeHtml(BUILD.documentChatSchema || 'm1.0')}</span></div><button id="copyPdfStudioVersion" type="button">Copy Version Info</button></div>`;
       general.appendChild(section);
       section.querySelector('#copyPdfStudioVersion').onclick = async () => { await copyVersionInfo(); toast('Version information copied.', 'success'); };
     }

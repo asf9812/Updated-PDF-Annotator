@@ -1,36 +1,70 @@
-# PDF Studio Google AI Studio Import Prompt
+# PDF Studio M3.23 — Google AI Studio import / environment setup prompt
 
-Preserve this project as the authoritative PDF Studio v3.0 AI Studio M3.21 implementation. Do not redesign or rewrite the PDF editor. Do not change the frozen Image AI prompt builders, Review Note behavior, measurements/takeoff, review-log/status workflow, document compare/revision detection, continuous scrolling, Index navigation, drawing constraints, project format, PDF export, or mobile/PWA shell unless required to make this exact project run in Google AI Studio.
+Preserve this project as the authoritative PDF Studio v3.0 AI Studio **M3.23** implementation. Do not redesign or rewrite the PDF editor. Preserve Document Intelligence m1.2, Document Chat m1.0, portable `.pdfindex` format 1, Path Measurement, takeoff compatibility, Drive backup/restore semantics, Recovery, Large Document Mode, protected AI prompts, PWA/file handling, and all accepted markup/measurement behavior.
 
-Document Chat M1 is implemented in `www/assets/document-chat.js` as a consumer of the accepted Document Intelligence Engine. Preserve its fingerprint-isolated local persistence, bounded retrieval-first evidence strategy, scope controls, structured clickable citations, and shared AI Job Manager/provider integration. Do not replace it with whole-PDF uploads, embeddings, a vector database, or a second provider client.
+## Normal environment contract
 
-Document Intelligence Storage and portable `.pdfindex` support are implemented in `www/assets/document-intelligence-storage.js`. Preserve IndexedDB as the active local cache, exact fingerprint attachment, pre-write checksum/schema validation, partial-index resume state, manual Export/Import when Drive is unavailable, and opt-in Google Drive `drive.file` backup using the same portable bytes. OAuth access tokens must remain memory only.
+Treat the root `.env.example` as the normal Google AI Studio import contract. It intentionally declares only:
 
-M3.16 storage failure recovery is part of the accepted lifecycle. Preserve generation-aware extraction/enrichment quiescence, failure recovery to truthful Paused/resumable state after an invalidated processor, and rollback preservation of the prior authoritative index when replacement or deletion fails. Do not reintroduce the former 15-second OCR quiescence deadline or restore phantom Processing when no current-generation processor exists.
+```text
+OPENAI_API_KEY=
+```
 
-M3.17 delete-path unification is also authoritative. Diagnostics Clear Cache and Storage Manager Delete Local Index must use the same strict Document Intelligence deletion operation; do not route Diagnostics back through generic `cacheDelete()`. Preserve partial-failure reporting for Clear All and do not change generic cache deletion semantics used by unrelated Recovery/history callers.
+`OPENAI_API_KEY` is optional and is needed only if hosted OpenAI is desired.
 
-M3.18 Path Measurement is now part of the accepted measurement/takeoff system. Preserve `measure_path` as an additive calibrated multi-segment measurement beside straight Distance, preserve page-space vertices and single-page ownership, cumulative sum-of-segments calibration math, explicit mobile Finish/Enter/double-click finish, Escape/Backspace active drawing behavior, normal vertex editing, takeoff/export/`.pdfstudio`/history integration, and reuse of the existing drawing-constraint resolver. Do not turn normal Polyline into a measurement tool or replace the existing straight Distance measurement.
+Do **not** add Firebase Web App variables or `GEMINI_API_KEY` back to the root `.env.example`. Google AI Studio manages hosted Gemini, and Firebase should be connected through **Settings → Integrations → Firebase Firestore & Auth**.
 
-M3.19 Path Measurement accuracy and takeoff compatibility are authoritative. Preserve the event-aware transient double-click tracker so the second click of a finishing mouse double-click cannot become a false measurement segment, including under zoom. Do not solve this by broadening the normal geometry tolerance; short intentional segments finished explicitly must remain valid. Preserve the takeoff detail export's first seven M3.17 columns exactly as `Category, Subject, Page, Value, Unit, Formatted, Scale`, with only `Page Label` and `Segments` appended. Do not rename `Category` to `Type`.
+The advanced/local/self-hosted fallback declarations are documented separately in `SELF_HOSTED_ENVIRONMENT_EXAMPLE.txt`. Preserve `server.mjs` support for those values without advertising them as normal AI Studio secrets.
 
+## Native Firebase integration
 
-M3.21 Firebase Drive hosted-auth reliability is authoritative. Preserve `www/assets/firebase-drive-auth.js` as the default Drive authorization bridge. Google Drive connection must use Firebase Authentication popup sign-in with the existing `drive.file` scope. On Google AI Studio / Cloud Run hosting, popup-blocked or unsupported contexts must return actionable popup guidance and must not call Firebase redirect unless a future explicitly supported same-origin redirect architecture is configured. Keep the Google Drive access token memory-only. Disconnect clears the temporary Drive token and Drive client authorization cache while preserving the Firebase account session; do not claim remote revocation and do not add a browser fetch to Google's revoke endpoint. HTTP 401 must clear stale in-memory Drive authorization and require an explicit reconnect without background popup/retry. Do not restore a user-facing or deployment-required `GOOGLE_DRIVE_CLIENT_ID` path. `/api/config` may expose only the public Firebase Web App configuration required by Firebase Auth. Never add an OAuth client secret.
+Use Google AI Studio's **Settings → Integrations → Firebase Firestore & Auth** as the preferred Firebase setup.
 
-Treat `www/` as the existing client/PWA and `server.mjs` as the full-stack Node entry point. Use `npm start` to run the app. Preserve the same-origin server routes:
+After the integration provisions/connects Firebase and generates Firebase initialization/Auth code, connect the **same generated Firebase Authentication instance and functions** to PDF Studio's existing adapter. Do not create a second Firebase app and do not paste project-specific Firebase config values into PDF Studio source.
 
-- `GET /api/ai/status`
-- `GET /api/config`
-- `POST /api/ai/gemini`
-- `POST /api/ai/openai`
+Use the generated variable/import names and execute the equivalent of:
 
-Use Google AI Studio server-side Secrets. `GEMINI_API_KEY` must remain server-side and must never be inserted into browser code. If `OPENAI_API_KEY` is configured in Secrets, keep it server-side and use it only through `/api/ai/openai`. Do not print, return, serialize, or expose secret values.
+```js
+PDFStudioFirebaseConfigAdapter.registerNativeIntegration({
+  app,
+  auth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  reauthenticateWithPopup
+});
+```
 
-`FIREBASE_CONFIG_JSON` (or equivalent individual `FIREBASE_*` public Web App values) configures Firebase Google Authentication for Drive. `/api/config` may return that public Firebase configuration. Do not expose or require a Google OAuth Client ID in the normal PDF Studio UI/deployment path, and never add a Google OAuth client secret.
+If the generated integration uses different names, adapt them while preserving this contract. The registration may occur after initial page load; PDF Studio re-checks the adapter when Drive setup/connect is requested.
 
-PDF Studio supports three access modes for Gemini and OpenAI: Automatic, Hosted, and Personal. Preserve that behavior. Automatic uses the hosted secret first and only falls back to the optional personal-device key if the hosted route is unavailable or fails. Personal keys are compatibility fallbacks stored only in browser local storage; do not include them in project files, PDF exports, recovery payloads, or source code.
+Do **not** replace `www/assets/firebase-config-adapter.js`, `www/assets/firebase-drive-auth.js`, or the existing Drive client with a parallel auth system.
 
-Do not replace the app with a new React UI merely because React is AI Studio's default. The existing vanilla HTML/CSS/JavaScript client is intentional and already contains the full PDF Studio feature set. Make only compatibility changes needed for the AI Studio preview/runtime. After the project runs, verify the built-in diagnostics, mobile layout, service worker/PWA registration, PDF opening, and both hosted-AI routes. Report any limitation rather than silently deleting a feature.
+## Firestore boundary
 
+AI Studio may provision Cloud Firestore as part of its Firebase integration. PDF Studio must **not use Firestore for Document Intelligence** and must not write index records/pages/chunks there. Keep:
 
-Desktop file handling is now part of the frozen M3 feature set. Preserve the manifest `file_handlers` entry for `application/pdf` / `.pdf` and preserve the `launchQueue` consumer that routes incoming desktop PDF files through the existing `openFileAsDocument()` workflow. Do not replace this with a second PDF import implementation.
+IndexedDB locally → portable `.pdfindex` → optional Google Drive backup.
+
+## Google Drive auth requirements
+
+Preserve the accepted M3.21/M3.22 behavior exactly:
+
+- Firebase Google popup sign-in is the normal path.
+- Add only `https://www.googleapis.com/auth/drive.file` to the Google provider.
+- Keep the Google Drive OAuth access token memory-only.
+- Do not persist the Drive token in localStorage, IndexedDB, `.pdfstudio`, `.pdfindex`, server config, or PDF Studio cookies.
+- Do not add `signInWithRedirect()` as an unsafe hosted fallback.
+- Popup blocked/unsupported must show actionable popup guidance.
+- Disconnect clears only the temporary Drive token/Drive client authorization cache and preserves Firebase sign-in.
+- Drive HTTP 401 clears stale authorization and requires an explicit reconnect; no background popup or retry loop.
+- Do not add a Google OAuth client secret.
+- Do not restore `GOOGLE_DRIVE_CLIENT_ID` as a normal deployment requirement.
+
+## Manual fallback
+
+Keep the existing `/api/config` + `FIREBASE_CONFIG_JSON` / individual public Firebase fields as an **Advanced / Self-hosted runtime fallback**. Their example declarations belong only in `SELF_HOSTED_ENVIRONMENT_EXAMPLE.txt`, not the root `.env.example`.
+
+## Hosted AI
+
+Keep Google AI Studio's hosted Gemini behavior. Do not require manual `GEMINI_API_KEY` entry for the normal AI Studio import. `OPENAI_API_KEY` remains optional only if hosted OpenAI is desired.
+
+Do not modify protected Image AI, Solve, table, or unrelated AI prompts.

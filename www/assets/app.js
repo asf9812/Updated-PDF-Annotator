@@ -15,7 +15,7 @@ const OCR_ENGINE_URLS={
   core:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',
   lang:'https://tessdata.projectnaptha.com/4.0.0'
 };
-const APP_VERSION=globalThis.PDF_STUDIO_BUILD?.friendlyVersion||'M3.21';
+const APP_VERSION=globalThis.PDF_STUDIO_BUILD?.friendlyVersion||'M3.23';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const uid=(p='id')=>`${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));

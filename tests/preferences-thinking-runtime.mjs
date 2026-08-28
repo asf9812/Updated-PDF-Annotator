@@ -487,8 +487,8 @@ await test("Invocation-time binding remains and the obsolete permanent model cat
   assert.ok(!app.includes('class="set-model-thinking"'));
 });
 
-await test("M3.21 shared cache identity and M1.0 chat schema invariants are preserved", async () => {
-  assert.match(buildInfo, /pdf-studio-v3\.0-aistudio-m3\.21/);
+await test("M3.23 shared cache identity and M1.0 chat schema invariants are preserved", async () => {
+  assert.match(buildInfo, /pdf-studio-v3\.0-aistudio-m3\.23/);
   assert.match(sw, /PDF_STUDIO_BUILD\.cacheVersion/);
   assert.match(sw, /pathname\.startsWith\('\/api\/'\)/);
   assert.match(sw, /caches\.keys\(\)/);
