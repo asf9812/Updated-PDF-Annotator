@@ -1,42 +1,49 @@
-# PDF Studio v3.0 AI Studio M3.11 — Corrective QA Report
+# PDF Studio v3.0 AI Studio M3.12 — Preferences Corrective QA Report
 
-M3.11 is a narrow Document Chat M1 corrective based on `PDF_Studio_AI_Studio_M3.10_Document_Chat_M1(1).zip`. The frozen `pdf-annotator-(pwa) (13).zip` rollback baseline and original M3.10 ZIP were not modified.
+M3.12 is a narrow Preferences / Gemini Thinking Level corrective based on `PDF_Studio_AI_Studio_M3.11_Document_Chat_M1_Corrective(1).zip`. The frozen `pdf-annotator-(pwa) (13).zip` rollback baseline and the original M3.11 ZIP were not modified.
 
 ## Files changed
 
-- `www/assets/document-chat.js`
+- `www/assets/app.js` (one Settings listener expression only)
 - `www/service-worker.js`
 - `tests/document-chat-regression.mjs`
-- `tests/document-chat-runtime.mjs` (new)
+- `tests/preferences-thinking-runtime.mjs` (new)
 - `package.json`
 - `README.md`
 - `CHANGELOG.md`
 - `QA_REPORT.md`
 
-## Required corrective results
+## Root cause and correction
 
-- Service-worker cache: `pdf-studio-v3.0-aistudio-m3.11`
-- Document Chat storage schema: `m1.0` (persisted records remain backward-compatible)
-- `www/assets/app.js`: byte-identical to both M3.10 and the accepted `(13)` baseline; SHA-256 `b404a440d9eca552663299acf976afc3dcec8f8a65e0012f1670c63592775aa4`
-- Uncached fingerprint lifecycle: one delayed uncached activation produced exactly **1 underlying fingerprint calculation** and **1 preparation trigger**
-- Open-panel identity resolution: the correct cached conversation activated automatically after the fingerprint became available
-- Citation budget: the final allowed citation ID set exactly matched the source blocks actually inserted into the bounded provider context
-- Follow-up grounding: “Explain the second requirement” reused the prior second requirement's collision-free ID and remained grounded to `chunk-2` on page 2
-- Selection lifecycle: capture used the existing selected-PDF-text helper; the snapshot survived focus transfer into Chat, cleared on outside deselection, and cleared on cross-document switching
+- `wireUi()` ran before the final M3 AI Preferences wrapper was installed and passed `openSettings` directly to `bind()`. The click closure therefore retained the older function object.
+- The one-line correction changes `bind('settingsBtn','click',openSettings)` to `bind('settingsBtn','click',()=>openSettings())`, resolving the final function at click time.
+- The existing Preferences renderer and Thinking Level/provider implementation were not rewritten.
+
+## Corrective results
+
+- Service-worker cache: `pdf-studio-v3.0-aistudio-m3.12`
+- Document Chat storage schema: `m1.0`
+- Preferences gear: the actual binding expression invokes the final renderer and produces Gemini fallback model, cross-provider fallback, and Per-Model Gemini Thinking Level controls.
+- Stale-function detection: the executable counterfactual using the former direct function reference reproduces all three missing controls.
+- Persistence: High, Minimal, Medium, and Low values saved for four different models survived Save, reopen, and a fresh runtime reload.
+- Gemini payload: default omits `thinkingConfig`; Minimal, Medium, High, and Low reach the existing hosted/personal `generationConfig.thinkingConfig.thinkingLevel` path in uppercase.
+- Model isolation: switching among models applies each model's own saved level.
+- Protected prompts and unrelated `app.js` regions: unchanged. Replacing the one new listener expression with the accepted expression restores the exact M3.11/`(13)` SHA-256 `b404a440d9eca552663299acf976afc3dcec8f8a65e0012f1670c63592775aa4`.
+- `www/assets/document-chat.js`: byte-identical to M3.11, SHA-256 `8c9e3cb9c711928ce305b51a85b331e2d6269ac007b3cabf274082282f2f694d`.
 
 ## Automated and runtime validation
 
 - `npm run lint`: passed
 - `npm test`: passed
   - 15/15 packaged structural/regression checks
-  - 7/7 executable Document Chat runtime checks
-- Executable runtime coverage includes A/B `ALPHA-ONLY` / `BETA-ONLY` isolation, fingerprint-scoped persistence, scope capture, citation navigation, Close ≠ Stop, and actual AbortController cancellation.
+  - 7/7 executable M3.11 Document Chat runtime checks
+  - 9/9 executable Preferences / Thinking Level checks
+- M3.11 runtime results remain: one fingerprint calculation / one preparation trigger; automatic open-panel identity resolution; exact citation-budget allowlist; correct referential follow-up grounding; correct Selection lifecycle; Close ≠ Stop; real AbortController Stop; A/B isolation and citation navigation.
 - The real Node/PWA server started successfully.
-- App shell, `app.js`, `document-chat.js`, desktop/mobile CSS, PWA shell, service worker, manifest, and `/api/ai/status` each returned HTTP 200.
-- JSON manifests parsed successfully and no duplicate HTML IDs were found.
+- The application shell, `/open-pdf`, service worker, and `/api/ai/status` were exercised over HTTP; service-worker scope/cache headers and the m3.12 cache source were verified.
 - ZIP integrity is verified during release packaging.
-- No embeddings, vector database, new provider client, or unrelated subsystem changes were added.
+- No Document Chat code, prompt contract, embedding/vector service, provider client, or unrelated subsystem was changed.
 
 ## Browser/provider limitation
 
-The installed Playwright package has no Chromium, Firefox, or WebKit executable in this environment, and the cloud browser cannot open the local served application. Therefore no real graphical browser or live-provider call is claimed. The executable Node VM runtime suite loads the actual `document-chat.js` module and exercises the corrective lifecycle, evidence, persistence, isolation, navigation, and cancellation paths with controlled application mocks.
+The installed Playwright package has no Chromium, Firefox, or WebKit executable in this environment. Hosted Gemini and OpenAI secrets are also not configured. Therefore no real graphical browser, service-worker lifecycle in a browser, built-in graphical Diagnostics dialog, or live-provider call is claimed. The executable Node VM suite runs the actual Settings binding/wrapper, persistence, capability, and Gemini request-wrapper source with controlled DOM/provider boundaries; the accepted Document Chat runtime harness remains unchanged.

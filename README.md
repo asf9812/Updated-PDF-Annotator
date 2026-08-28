@@ -1,8 +1,15 @@
-# PDF Studio v3.0 — Google AI Studio M3.11
+# PDF Studio v3.0 — Google AI Studio M3.12
 
 This branch takes the accepted **v3.0 PWA M1 / v2.68 feature baseline** and prepares it as a Google AI Studio full-stack web app without rewriting the PDF editor.
 
-## Document Chat M1 (M3.11 corrective)
+## Preferences / Gemini Thinking Level (M3.12 corrective)
+
+- The Settings gear now resolves the final Preferences renderer when clicked instead of retaining an older `openSettings` function reference from startup.
+- Preferences → AI exposes the existing Gemini fallback model, cross-provider fallback, and per-model Gemini Thinking Level controls alongside the established provider, access, model, and personal-key controls.
+- Thinking Levels remain stored per Gemini model and flow through the existing hosted and personal Gemini request configuration.
+- No Document Chat, Document Intelligence, provider-architecture, prompt, or application-shell behavior was redesigned.
+
+## Document Chat M1 (accepted M3.11 behavior)
 
 - Opens as a persistent right-side panel on desktop and a full-height panel on mobile.
 - Keeps separate locally persisted conversations for each unchanged PDF fingerprint.
@@ -14,7 +21,7 @@ This branch takes the accepted **v3.0 PWA M1 / v2.68 feature baseline** and prep
 - Provides local fast paths for page/reference searches while Document Intelligence continues indexing.
 - Does not add embeddings, a vector database, or another provider client.
 
-Document Chat history is stored in the local browser cache under its own `m1.0` schema and is not added to `.pdfstudio` projects by default. The PWA cache version is `m3.11`.
+Document Chat history is stored in the local browser cache under its own `m1.0` schema and is not added to `.pdfstudio` projects by default. The PWA cache version is `m3.12`.
 
 ## What changed in M2
 

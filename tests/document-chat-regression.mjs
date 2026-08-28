@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const sha256 = relative => crypto.createHash('sha256').update(fs.readFileSync(path.join(root, relative))).digest('hex');
+const sha256Text = value => crypto.createHash('sha256').update(value).digest('hex');
 const checks = [];
 const check = (name, fn) => {
   try { fn(); checks.push({ name, ok: true }); }
@@ -21,8 +22,13 @@ const mobileCss = read('www/assets/mobile-pwa.css');
 const shell = read('www/assets/pwa-shell.js');
 const worker = read('www/service-worker.js');
 
-check('Accepted app.js and protected prompts remain byte-for-byte unchanged', () => {
-  assert.equal(sha256('www/assets/app.js'), 'b404a440d9eca552663299acf976afc3dcec8f8a65e0012f1670c63592775aa4');
+check('Accepted app.js and protected prompts differ only at the M3.12 settings binding', () => {
+  const normalized = app.replace(
+    "bind('settingsBtn','click',()=>openSettings());",
+    "bind('settingsBtn','click',openSettings);"
+  );
+  assert.equal(sha256Text(normalized), 'b404a440d9eca552663299acf976afc3dcec8f8a65e0012f1670c63592775aa4');
+  assert.equal(sha256('www/assets/document-chat.js'), '8c9e3cb9c711928ce305b51a85b331e2d6269ac007b3cabf274082282f2f694d');
 });
 check('Document Chat has its own schema and fingerprint cache prefix', () => {
   assert.match(chat, /DOCUMENT_CHAT_SCHEMA_VERSION = 'm1\.0'/);
@@ -84,7 +90,7 @@ check('Standalone compatibility export includes Chat without embedding live hist
   assert.match(shell, /#docChatMessages'\)\?\.replaceChildren/);
 });
 check('PWA cache is bumped and includes the new module', () => {
-  assert.match(worker, /pdf-studio-v3\.0-aistudio-m3\.11/);
+  assert.match(worker, /pdf-studio-v3\.0-aistudio-m3\.12/);
   assert.match(worker, /\.\/assets\/document-chat\.js/);
   assert.match(worker, /url\.pathname\.startsWith\('\/api\/'\)/);
 });

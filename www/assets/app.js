@@ -2255,7 +2255,7 @@ function wireUi(){
   bind('mergeInput','change',async e=>{const files=[...(e.target.files||[])],fromOrganize=e.target.dataset.fromOrganize==='1';delete e.target.dataset.fromOrganize;await appendFilesWithProgress(files,{fromOrganize})});
   bind('overlayBtn','click',()=>$('#overlayInput')?.click());bind('overlayInput','change',e=>loadOverlay(e.target.files?.[0]));
   syncGlobalAiProvider();
-  bind('ocrBtn','click',openOcrWorkspace);bind('summaryBtn','click',openAiWorkspace);bind('imageReviewBtn','click',openRegionReviewSelector);bind('copilotPromptsBtn','click',openCopilotPromptLibrary);bind('settingsBtn','click',openSettings);bind('exportBtn','click',openExportModal);
+  bind('ocrBtn','click',openOcrWorkspace);bind('summaryBtn','click',openAiWorkspace);bind('imageReviewBtn','click',openRegionReviewSelector);bind('copilotPromptsBtn','click',openCopilotPromptLibrary);bind('settingsBtn','click',()=>openSettings());bind('exportBtn','click',openExportModal);
   bind('inspectorToggleBtn','click',()=>{document.body.classList.remove('right-manually-closed');document.body.classList.add('right-open')});
   $$('.panel-tab').forEach(b=>b.addEventListener('click',()=>{state.leftPanel=b.dataset.panel;renderLeftPanel()}));
   bind('closeRightBtn','click',()=>{document.body.classList.remove('right-open');document.body.classList.add('right-manually-closed')});

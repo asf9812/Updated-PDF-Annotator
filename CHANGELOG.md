@@ -1,3 +1,16 @@
+# v3.0 AI Studio M3.12 — Preferences / Gemini Thinking Level Corrective
+
+## Preferences wiring
+- Changed the Settings gear binding from an early captured `openSettings` function object to invocation-time resolution of the final renderer.
+- Restored the already-implemented Gemini fallback model, cross-provider fallback, and per-model Gemini Thinking Level controls in the actual Preferences → AI path.
+- Kept the existing Preferences renderers and provider architecture intact; no duplicate settings implementation was added.
+
+## Persistence, request behavior, and preservation
+- Added executable coverage for the real gear binding, the original stale-capture failure mode, Save/reopen/reload persistence, model-specific values, and hosted/personal Gemini payload configuration.
+- Preserved Document Chat M1 at schema `m1.0`; `document-chat.js` remains byte-identical to accepted M3.11.
+- Preserved every other byte of `app.js`, including protected prompts, apart from the one Settings listener expression.
+- Bumped the service-worker cache to `pdf-studio-v3.0-aistudio-m3.12` while preserving stale-cache cleanup, offline shell behavior, `/api/*` exclusion, and PDF file handling.
+
 # v3.0 AI Studio M3.11 — Document Chat M1 Corrective
 
 ## Identity and Selection Lifecycle
