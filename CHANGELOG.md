@@ -1,0 +1,68 @@
+# v3.0 AI Studio M3.11 — Document Chat M1 Corrective
+
+## Identity and Selection Lifecycle
+- Removed Document Chat's independent fingerprint calculation; Chat now waits for the accepted Document Intelligence identity lifecycle.
+- Added guarded automatic chat synchronization when an open panel receives an asynchronously resolved document fingerprint.
+- Reused the application's selected-PDF-text capture helper and tied retained Selection snapshots to tab, page, page source identity, and fingerprint context.
+
+## Citation Correctness and Continuity
+- Builds the provider citation allowlist only from evidence blocks actually inserted under the character budget.
+- Replaced ambiguous per-turn `S1` identifiers with request-scoped citation IDs plus stable underlying page/chunk source identity.
+- Supplies a bounded prior-evidence registry for referential follow-ups such as “Explain the second requirement.”
+
+## QA and PWA
+- Added seven executable runtime regressions for fingerprint/preparation counts, asynchronous identity activation, citation budgeting, follow-up grounding, Selection lifecycle, cancellation, A/B isolation, persistence, and citation navigation.
+- Bumped the service-worker cache to `pdf-studio-v3.0-aistudio-m3.11`; Document Chat persistence remains backward-compatible at schema `m1.0`.
+- Preserved the accepted `app.js` byte for byte.
+
+# v3.0 AI Studio M3.10 — Document Chat M1
+
+## Persistent Document Chat
+- Added a resizable desktop side panel and a full-height mobile panel that preserve conversation state when closed.
+- Added locally persisted, fingerprint-isolated conversations with New and Clear controls.
+- Added Entire Document, Current Page, Selected Pages, and existing PDF text Selection scopes.
+
+## Retrieval, Citations, and Context
+- Uses Document Intelligence BM25 retrieval before model calls and sends only bounded evidence instead of the full PDF.
+- Added partial-index operation, requested-page promotion, bounded page-text fallback, enrichment background, and local fast paths for page/reference searches.
+- Added structured source IDs, citation allow-listing, reusable page navigation, and page flash feedback.
+- Added bounded recent conversation context and cited-source reuse for “show me where” follow-ups.
+
+## AI Jobs, Isolation, and PWA
+- Every chat request is represented in the shared AI Job Manager; closing the panel does not stop work, while Stop aborts the provider request.
+- Async results are committed by fingerprint, tab, request, and conversation identity so stale completions cannot enter another PDF’s chat.
+- Reuses existing Gemini/OpenAI access modes, models, Thinking Level behavior, retry/model fallback, and optional cross-provider fallback.
+- Added the Document Chat module to the offline app shell and standalone compatibility export without embedding live chat history.
+- Bumped the service-worker cache from `m3.9` to `m3.10`; chat storage uses its own `m1.0` schema.
+
+# v3.0 AI Studio M3.4 Corrective
+
+## Main AI Review UI & Options
+- Restored missing AI option helper functions (`aiTaskButtons`, `aiProviderOptions`, `aiScopeOptions`, `aiFormatOptions`) in `openAiWorkspace`.
+- Restored standard AI Review workspace modal layout and synchronized progress feedback with the background AI Job Manager.
+
+## Recovery Architecture
+- Normalized recovery payload source serialization to array representation, ensuring clean compatibility with `restoreRecoveryEntry()` and write-once IndexedDB binary persistence.
+
+## Large Document File-Size Detection
+- Fixed Large Document Mode byte heuristic to inspect `src.bytes` (with fallback to `src.data`), ensuring accurate large-file activation.
+
+## PWA & Diagnostic QA
+- Bumped PWA service-worker cache version to `pdf-studio-v3.0-aistudio-m3.4`.
+- Updated Image AI smoke test to validate active Job Manager lifecycle and background job execution.
+
+# v3.0 AI Studio M3
+
+## Desktop PDF file association
+- Added PWA `file_handlers` registration for `application/pdf` / `.pdf`.
+- Added `launchQueue` handling so PDFs opened from Windows/macOS use the existing PDF Studio document loader.
+- Multiple PDFs delivered in one launch open as PDF Studio document tabs through the existing tab workflow.
+- Added desktop install guidance explaining that the user must choose PDF Studio as the OS default PDF app after installing the PWA in a supported Chromium browser.
+- Bumped the service-worker cache version so deployed M3 clients receive the new manifest and scripts.
+
+## Preserved from M2
+- Google AI Studio server-side Gemini secret support.
+- Optional server-side OpenAI secret support.
+- Automatic / Hosted / Personal provider access modes.
+- Default Gemini model remains `gemini-3.7-flash`.
+- Existing PDF, markup, Image AI, Review Note, takeoff, review-log, comparison, OCR, project, export, and mobile/PWA behavior remains authoritative.

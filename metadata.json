@@ -1,0 +1,8 @@
+{
+  "name": "PDF Studio Engineering Review",
+  "description": "Professional engineering review and PDF markup tool with drawing tools, measurements, layers, Document Intelligence Engine, persistent page-cited Document Chat, and AI assistance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

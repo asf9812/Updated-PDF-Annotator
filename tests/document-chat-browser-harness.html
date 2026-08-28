@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Document Chat M1 Browser Harness</title>
+<style>.hidden{display:none}#docChatPanel{display:block}.doc-chat-message{margin:4px}</style>
+<body>
+<button id="docChatBtn"></button><button id="closeRightBtn"></button><div id="modalRoot"></div><div id="pageWrap"></div><div id="textLayer"></div>
+<aside id="docChatPanel"><div id="docChatResizer"></div><span id="docChatDocumentName"></span><button id="docChatNewBtn"></button><button id="docChatClearBtn"></button><button id="docChatCloseBtn"></button><select id="docChatScope"><option value="all">All</option><option value="current">Current</option><option value="selected_pages">Selected</option><option value="selection">Selection</option></select><span id="docChatProviderLabel"></span><div id="docChatIntelStatus"></div><div id="docChatQuickActions"><button data-doc-chat-quick="Summarize" data-scope="current"></button></div><div id="docChatMessages"></div><form id="docChatComposer"><textarea id="docChatInput"></textarea><button id="docChatStopBtn" type="button"></button><button id="docChatSendBtn"></button></form></aside>
+<button data-mobile-action="more"></button><div id="toastWrap"></div>
+<pre id="results">Running…</pre>
+<script>
+const cacheMap=new Map(),queryCalls=[],toasts=[];let seq=0;
+const tabA={id:'tabA',title:'Alpha.pdf',cachedFingerprint:'A',pages:[{id:'a1',text:'ALPHA drainage Rule 403 appears here.'},{id:'a2',text:'ALPHA second page.'}],currentPageId:'a1',pageSelection:new Set(['a2']),sources:new Map([['a',{}]]),intelState:{status:'ready',progressPct:100}};
+const tabB={id:'tabB',title:'Beta.pdf',cachedFingerprint:'B',pages:[{id:'b1',text:'BETA inspection requirement appears here.'}],currentPageId:'b1',pageSelection:new Set(),sources:new Map([['b',{}]]),intelState:{status:'ready',progressPct:100}};
+const intelA={fingerprint:'A',pageCount:2,pages:[{pageId:'a1',pageIndex:0,sheetLabel:'C-101'}],chunks:[{id:'ca',fingerprint:'A',pageId:'a1',pageIndex:0,pageNumber:1,sheetLabel:'C-101',section:'Drainage',text:'ALPHA drainage Rule 403 appears here.'}]};
+const intelB={fingerprint:'B',pageCount:1,pages:[{pageId:'b1',pageIndex:0,sheetLabel:'S-1'}],chunks:[{id:'cb',fingerprint:'B',pageId:'b1',pageIndex:0,pageNumber:1,sheetLabel:'S-1',section:'Inspection',text:'BETA inspection requirement appears here.'}]};
+const state={tabs:[tabA,tabB],activeTabId:'tabA',currentPageId:'a1',pageSelection:tabA.pageSelection,pages:tabA.pages,aiJobs:new Map(),documentIntelligenceByFingerprint:new Map([['A',intelA],['B',intelB]]),docIntelligence:intelA,aiProvider:'gemini',geminiModel:'mock-gemini',openaiModel:'mock-openai',largeDocMode:false,allowCrossProviderFallback:false};
+const safeStorage={get:(k,f='')=>f,set:()=>true,remove:()=>true};
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));const uid=(p='id')=>p+'-'+(++seq);const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const escapeHtml=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cacheGet=async k=>structuredClone(cacheMap.get(k)||null);const cacheSet=async(k,v)=>cacheMap.set(k,structuredClone(v));const cacheDelete=async k=>cacheMap.delete(k);
+const activeTab=()=>state.tabs.find(t=>t.id===state.activeTabId);function applyDocumentTab(tab){state.pages=tab.pages;state.currentPageId=tab.currentPageId;state.pageSelection=tab.pageSelection;state.docIntelligence=state.documentIntelligenceByFingerprint.get(tab.cachedFingerprint)}
+async function switchDocumentTab(id){state.activeTabId=id;applyDocumentTab(activeTab())}const computeDocumentFingerprint=async(s,p)=>state.tabs.find(t=>t.pages===p)?.cachedFingerprint||null;
+function queryDocumentIntelligence(q,o){queryCalls.push({q,fp:o.fingerprint,filter:o.filterPageIds?.slice()||null});const intel=state.documentIntelligenceByFingerprint.get(o.fingerprint);const chunks=(intel?.chunks||[]).filter(c=>!o.filterPageIds||o.filterPageIds.includes(c.pageId));return{chunks:chunks.map(c=>({fingerprint:o.fingerprint,chunk:c,pageIndex:c.pageIndex,pageNumber:c.pageNumber,score:9})),completeness:{processedPages:intel?.pages.length||0,totalPages:intel?.pageCount||0,isPartial:false}}}
+const promoteIntelligencePages=()=>{};const aiProviderLabel=p=>p==='openai'?'OpenAI':'Gemini';const aiProviderReady=()=>true;const aiProviderKeyMessage=()=>'';
+function createAiJob(p={}){const j={id:uid('job'),provider:p.provider,model:p.model,status:'preparing',statusText:'Preparing',controller:new AbortController(),listeners:new Set(),startedAt:Date.now()};state.aiJobs.set(j.id,j);return j}
+function updateAiJob(id,p){const j=state.aiJobs.get(id);if(!j)return;Object.assign(j,p);for(const fn of j.listeners)fn(j)}function cancelAiJob(id){const j=state.aiJobs.get(id);j.controller.abort();updateAiJob(id,{status:'cancelled',statusText:'Cancelled'})}
+async function aiAsk(provider,q,parts,o){await new Promise((res,rej)=>{const t=setTimeout(res,90);o.signal?.addEventListener('abort',()=>{clearTimeout(t);rej(new DOMException('Aborted','AbortError'))},{once:true})});const alpha=o.context.includes('DOCUMENT ID: A');return JSON.stringify({answer:alpha?'ALPHA answer':'BETA answer',citationIds:['S1'],suggestedFollowUps:['Show source'],usedGeneralKnowledge:false})}
+const renderAiMarkdown=t=>'<p>'+escapeHtml(t)+'</p>';const pageById=id=>activeTab().pages.find(p=>p.id===id);function setCurrentPage(id){state.currentPageId=id;activeTab().currentPageId=id}const renderWorkspaceForMode=()=>{};const updateDocIntelStatusBadge=()=>{};const reportRuntimeError=e=>{throw e};const toast=(m,t)=>toasts.push(m);const smokeTestsV265=()=>Array.from({length:69},(_,i)=>({group:'Baseline',name:'b'+i,ok:true,detail:'Pass'}));
+window.matchMedia=()=>({matches:false,addEventListener(){}});window.confirm=()=>true;
+</script>
+<script src="../www/assets/document-chat.js"></script>
+<script>
+(async()=>{const out=[];const test=(name,ok,detail='')=>{out.push({name,ok:Boolean(ok),detail});if(!ok)throw new Error(name+(detail?' — '+detail:''))};
+await new Promise(r=>setTimeout(r,30));
+test('Schema installed',window.PDFStudioDocumentChat.schemaVersion==='m1.0');window.PDFStudioDocumentChat.open();test('Panel opens',document.body.classList.contains('doc-chat-open'));window.PDFStudioDocumentChat.close();test('Panel closes without cancellation',!document.body.classList.contains('doc-chat-open')&&state.aiJobs.size===0);
+await window.PDFStudioDocumentChat.ask('Which pages mention ALPHA?',{scope:'all'});test('Alpha local retrieval persisted',cacheMap.has('doc-chat-A'));test('Alpha citation is isolated',state.documentChatByFingerprint.get('A').conversations[0].messages.at(-1).citations.every(c=>c.fingerprint==='A'));
+await switchDocumentTab('tabB');await new Promise(r=>setTimeout(r,20));await window.PDFStudioDocumentChat.ask('Which pages mention BETA?',{scope:'all'});test('Beta local retrieval persisted',cacheMap.has('doc-chat-B'));test('Active Beta UI excludes Alpha',!document.querySelector('#docChatMessages').textContent.includes('ALPHA'));
+await switchDocumentTab('tabA');await new Promise(r=>setTimeout(r,20));const hidden=window.PDFStudioDocumentChat.ask('Explain the drainage requirement.',{scope:'all'});await new Promise(r=>setTimeout(r,15));window.PDFStudioDocumentChat.close();const running=[...state.aiJobs.values()].find(j=>j.isDocumentChat&&j.status==='running');test('Close does not abort running job',running&&!running.controller.signal.aborted);await switchDocumentTab('tabB');await hidden;test('Late Alpha completion does not enter Beta UI',!document.querySelector('#docChatMessages').textContent.includes('ALPHA answer'));
+await switchDocumentTab('tabA');await new Promise(r=>setTimeout(r,20));test('Alpha completion stored in Alpha conversation',state.documentChatByFingerprint.get('A').conversations[0].messages.some(m=>m.text==='ALPHA answer'));
+const stopPromise=window.PDFStudioDocumentChat.ask('Explain ALPHA again.',{scope:'all'});await new Promise(r=>setTimeout(r,15));document.querySelector('#docChatStopBtn').click();await stopPromise;test('Stop aborts provider and records cancellation',state.documentChatByFingerprint.get('A').conversations[0].messages.at(-1).status==='cancelled');
+await window.PDFStudioDocumentChat.ask('Which pages mention ALPHA?',{scope:'selected_pages'});test('Selected-page scope passed explicit filter',queryCalls.at(-1).filter?.length===1&&queryCalls.at(-1).filter[0]==='a2',JSON.stringify(queryCalls.at(-1)));
+const cited=state.documentChatByFingerprint.get('A').conversations[0].messages.filter(m=>m.citations?.length).at(-1).citations[0];await window.PDFStudioDocumentChat.navigateCitation(cited);test('Citation navigation lands on mapped page',state.currentPageId===cited.pageId);
+const diagnostics=smokeTestsV265();test('Extended diagnostics retain baseline and add ten checks',diagnostics.length===79&&diagnostics.every(t=>t.ok),String(diagnostics.length));
+document.querySelector('#results').textContent=JSON.stringify({passed:out.length,total:out.length,tests:out,diagnostics:{passed:diagnostics.filter(t=>t.ok).length,total:diagnostics.length},queryCalls,pageErrors:[]},null,2);document.body.dataset.done='1';
+})().catch(e=>{document.querySelector('#results').textContent=JSON.stringify({error:e.message,stack:e.stack},null,2);document.body.dataset.done='error'});
+</script>
+</body>

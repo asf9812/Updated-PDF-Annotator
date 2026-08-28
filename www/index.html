@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PDF Studio — Engineering Review v3.0 AI Studio M3</title>
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<meta name="theme-color" content="#171b20">
+<meta name="application-name" content="PDF Studio Engineering">
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PDF Studio">
+<meta name="format-detection" content="telephone=no">
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/mobile-pwa.css">
+<script>
+(() => {
+  const isStandalone = Boolean((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone);
+  const hasLaunchQueue = 'launchQueue' in window && typeof window.launchQueue.setConsumer === 'function';
+  let hasLaunchParamsFiles = false;
+  try {
+    hasLaunchParamsFiles = typeof LaunchParams !== 'undefined' && Boolean(LaunchParams?.prototype && 'files' in LaunchParams.prototype);
+  } catch {}
+
+  const diagnostic = {
+    isStandalone,
+    currentUrl: window.location.href,
+    hasLaunchQueue,
+    hasLaunchParamsFiles,
+    consumerRegistered: false,
+    launchEventReceived: false,
+    targetURL: null,
+    fileCount: 0,
+    emptyFilesWarning: false,
+    emptyFilesMessage: '',
+    appLoaderReady: false,
+    wasQueued: false,
+    wasDrained: false,
+    handles: [],
+    openResults: [],
+    errors: [],
+    lastUpdated: new Date().toISOString()
+  };
+
+  window.__PDFStudioLaunchBridge = {
+    queue: [],
+    diagnostic,
+    isReady: false,
+    readyHandler: null,
+    record(patch) {
+      Object.assign(this.diagnostic, patch, { lastUpdated: new Date().toISOString() });
+      if (window.PDFStudioDesktopFileHandling) {
+        window.PDFStudioDesktopFileHandling.lastDiagnostic = this.diagnostic;
+      }
+    },
+    register() {
+      if (this.diagnostic.consumerRegistered) return;
+      if (hasLaunchQueue) {
+        this.diagnostic.consumerRegistered = true;
+        try {
+          window.launchQueue.setConsumer(async (launchParams) => {
+            const targetURL = launchParams?.targetURL || null;
+            const files = Array.isArray(launchParams?.files) ? launchParams.files : [];
+            console.log(`[PDFStudio Launch] launch event received. Target: ${targetURL}, Files: ${files.length}`);
+            
+            const patch = {
+              launchEventReceived: true,
+              targetURL,
+              fileCount: files.length,
+              emptyFilesWarning: files.length === 0,
+              emptyFilesMessage: files.length === 0 ? 'PDF Studio was launched as a file handler, but Chromium did not provide the selected file.' : ''
+            };
+            this.record(patch);
+
+            if (files.length === 0) {
+              console.warn('[PDFStudio Launch] ' + patch.emptyFilesMessage);
+              if (window.PDFStudioDesktopFileHandling?.notifyEmptyFiles) {
+                window.PDFStudioDesktopFileHandling.notifyEmptyFiles(patch.emptyFilesMessage);
+              }
+              return;
+            }
+
+            if (this.isReady && typeof this.readyHandler === 'function') {
+              this.record({ appLoaderReady: true, wasQueued: false });
+              console.log('[PDFStudio Launch] PDF Studio loader ready; processing handles immediately');
+              await this.readyHandler(files);
+            } else {
+              this.record({ appLoaderReady: false, wasQueued: true });
+              console.log(`[PDFStudio Launch] PDF Studio loader not ready; queuing ${files.length} handle(s)`);
+              this.queue.push(...files);
+            }
+          });
+          console.log('[PDFStudio Launch] launchQueue consumer registered early');
+        } catch (e) {
+          console.warn('[PDFStudio Launch] Could not register early launchQueue consumer', e);
+          this.diagnostic.errors.push(`Registration error: ${e.message || String(e)}`);
+        }
+      }
+    },
+    async setReady(handler) {
+      this.isReady = true;
+      this.readyHandler = handler;
+      this.record({ appLoaderReady: true });
+      console.log('[PDFStudio Launch] PDF Studio loader signaled ready');
+      if (this.queue.length > 0) {
+        const pending = this.queue.splice(0, this.queue.length);
+        this.record({ wasDrained: true });
+        console.log(`[PDFStudio Launch] draining ${pending.length} pending handle(s)`);
+        try {
+          await handler(pending);
+          console.log('[PDFStudio Launch] pending launches drained successfully');
+        } catch (err) {
+          console.warn('[PDFStudio Launch] Error draining pending launches', err);
+          this.diagnostic.errors.push(`Drain error: ${err.message || String(err)}`);
+        }
+      }
+    }
+  };
+  window.__PDFStudioLaunchBridge.register();
+})();
+</script>
+</head>
+
+<body class="right-manually-closed">
+
+<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
+<defs>
+  <symbol id="i-logo" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v5h5"/><path d="M9.5 13h5M9.5 16h5"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7h7l2 2h9l-2 10H5z"/><path d="M5 7V5h6"/></symbol>
+  <symbol id="i-add" viewBox="0 0 24 24"><path d="M5 4h9l4 4v12H5z"/><path d="M14 4v5h5"/><path d="M8 14h7M11.5 10.5v7"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 4h12l3 3v13H4V4z"/><path d="M8 4v6h8V4M8 20v-6h8v6"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M5 13v7h14v-7"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m8 11 4 4 4-4"/><path d="M5 13v7h14v-7"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5"/><path d="M5 12h8a6 6 0 0 1 6 6"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 7 5 5-5 5"/><path d="M19 12h-8a6 6 0 0 0-6 6"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></symbol>
+  <symbol id="i-rotate-l" viewBox="0 0 24 24"><path d="M7 7H3V3"/><path d="M3.5 7a8 8 0 1 1-.2 9"/></symbol>
+  <symbol id="i-rotate-r" viewBox="0 0 24 24"><path d="M17 7h4V3"/><path d="M20.5 7a8 8 0 1 0 .2 9"/></symbol>
+  <symbol id="i-pages" viewBox="0 0 24 24"><path d="M7 4h11v15H7z"/><path d="M4 7v13h11"/></symbol>
+  <symbol id="i-tools" viewBox="0 0 24 24"><path d="m14 6 4-3 3 3-3 4"/><path d="m16 8-9 9-3 1 1-3 9-9"/><path d="M14 16l4 4 2-2-4-4"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 4 9 5-9 5-9-5z"/><path d="m5 13 7 4 7-4M5 17l7 4 7-4"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></symbol>
+  <symbol id="i-select" viewBox="0 0 24 24"><path d="m5 3 12 9-6 1-3 6z"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 12V6a2 2 0 0 1 4 0v5"/><path d="M12 10V5a2 2 0 0 1 4 0v6"/><path d="M16 10V7a2 2 0 0 1 4 0v7c0 5-3 7-7 7h-1c-3 0-5-1-7-4l-2-3a2 2 0 0 1 3-2l2 2"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="m4 20 4-1 11-11-3-3L5 16z"/><path d="m14 7 3 3"/></symbol>
+  <symbol id="i-highlight" viewBox="0 0 24 24"><path d="m7 16 8-12 4 3-8 12z"/><path d="M4 20h12"/></symbol>
+  <symbol id="i-highlight-text" viewBox="0 0 24 24"><path d="M5 6h14M12 6v9M8.5 15h7"/><rect x="5" y="17" width="14" height="3" rx="1" fill="currentColor" stroke="none" opacity=".8"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 5h14M12 5v14M8 19h8"/></symbol>
+  <symbol id="i-callout" viewBox="0 0 24 24"><path d="M4 5h13v9H9l-5 5z"/><path d="M8 9h5"/></symbol>
+  <symbol id="i-rect" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1"/></symbol>
+  <symbol id="i-ellipse" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8" ry="6"/></symbol>
+  <symbol id="i-line" viewBox="0 0 24 24"><path d="M5 19 19 5"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 18 19 5"/><path d="M13 5h6v6"/></symbol>
+  <symbol id="i-polyline" viewBox="0 0 24 24"><path d="m4 17 5-8 5 5 6-9"/><circle cx="4" cy="17" r="1"/><circle cx="9" cy="9" r="1"/><circle cx="14" cy="14" r="1"/><circle cx="20" cy="5" r="1"/></symbol>
+  <symbol id="i-polygon" viewBox="0 0 24 24"><path d="m12 3 8 6-3 10H7L4 9z"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18h11a4 4 0 0 0 0-8 6 6 0 0 0-11-2 5 5 0 0 0 0 10z"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 4h14v12l-5 4H5z"/><path d="M14 20v-4h5"/></symbol>
+  <symbol id="i-stamp" viewBox="0 0 24 24"><path d="M7 11h10l2 5H5z"/><path d="M8 11V8a4 4 0 0 1 8 0v3M4 20h16"/></symbol>
+  <symbol id="i-sign" viewBox="0 0 24 24"><path d="M4 18c3-5 4-8 5-8 2 0-1 7 1 7 1 0 3-5 4-5 2 0 0 5 2 5 1 0 2-2 4-2"/><path d="M4 21h16"/></symbol>
+  <symbol id="i-eraser" viewBox="0 0 24 24"><path d="m7 18-3-3 9-11 7 6-7 8z"/><path d="M7 18h13"/></symbol>
+  <symbol id="i-length" viewBox="0 0 24 24"><path d="M4 12h16"/><path d="m7 9-3 3 3 3M17 9l3 3-3 3"/></symbol>
+  <symbol id="i-dimension" viewBox="0 0 24 24"><path d="M5 8v8M19 8v8M5 12h14"/><path d="m8 9-3 3 3 3M16 9l3 3-3 3"/></symbol>
+  <symbol id="i-area" viewBox="0 0 24 24"><path d="M5 18 8 6l10-2 2 12-8 4z"/><path d="m8 6 4 14"/></symbol>
+  <symbol id="i-perim" viewBox="0 0 24 24"><path d="M4 17 7 6l11-2 2 12-8 4z" stroke-dasharray="3 2"/></symbol>
+  <symbol id="i-count" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M9 8h5l-4 8h5"/></symbol>
+  <symbol id="i-angle" viewBox="0 0 24 24"><path d="M4 18h16M4 18 16 5"/><path d="M9 18a5 5 0 0 1 1.7-3.7"/></symbol>
+  <symbol id="i-calibrate" viewBox="0 0 24 24"><path d="M4 17 17 4l3 3L7 20z"/><path d="m9 12 2 2m1-5 2 2m1-5 2 2"/></symbol>
+  <symbol id="i-snap" viewBox="0 0 24 24"><path d="M7 4v7a5 5 0 0 0 10 0V4"/><path d="M7 4h4v4H7zM13 4h4v4h-4z"/></symbol>
+  <symbol id="i-organize" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><rect x="14" y="14" width="6" height="6"/></symbol>
+  <symbol id="i-merge" viewBox="0 0 24 24"><path d="M5 4h7v7H5zM12 13h7v7h-7z"/><path d="M12 7h3a4 4 0 0 1 4 4v2M9 11v3a3 3 0 0 0 3 3"/></symbol>
+  <symbol id="i-overlay" viewBox="0 0 24 24"><rect x="4" y="4" width="11" height="11"/><rect x="9" y="9" width="11" height="11"/></symbol>
+  <symbol id="i-ai" viewBox="0 0 24 24"><path d="M12 3l1.4 4.6L18 9l-4.6 1.4L12 15l-1.4-4.6L6 9l4.6-1.4z"/><path d="M18 14l.8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8z"/></symbol>
+  <symbol id="i-copilot" viewBox="0 0 24 24"><path d="M8.2 4.3c1.8-1.8 4.8-1.8 6.6 0l1.2 1.2c.8.8 1.1 1.9.9 2.9 1-.2 2.1.1 2.9.9 1.8 1.8 1.8 4.8 0 6.6l-1.2 1.2c-.8.8-1.9 1.1-2.9.9.2 1-.1 2.1-.9 2.9-1.8 1.8-4.8 1.8-6.6 0L7 19.7c-.8-.8-1.1-1.9-.9-2.9-1 .2-2.1-.1-2.9-.9-1.8-1.8-1.8-4.8 0-6.6l1.2-1.2c.8-.8 1.9-1.1 2.9-.9-.2-1 .1-2.1.9-2.9z"/><path d="M8.1 8.1 15.9 15.9M15.9 8.1 8.1 15.9"/></symbol>
+  <symbol id="i-image-review" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="12" rx="2"/><path d="M7 14l3-3 3 2 3-4 1 1"/><circle cx="10" cy="9" r="1.2"/><path d="M14.5 18.5h5M17 16v5"/></symbol>
+  <symbol id="i-ocr" viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><path d="M8 9h8M12 9v7M9 16h6"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1a8 8 0 0 0-1.7-1L14.5 3h-5l-.4 3a8 8 0 0 0-1.7 1L5 6.1 3 9.5 5 11a7 7 0 0 0 0 2l-2 1.5L5 18l2.4-1a8 8 0 0 0 1.7 1l.4 3h5l.4-3a8 8 0 0 0 1.7-1l2.4 1 2-3.5-2-1.5a7 7 0 0 0 .1-1z"/></symbol>
+  <symbol id="i-outline" viewBox="0 0 24 24"><path d="M5 5h3M11 5h8M5 12h3M11 12h8M5 19h3M11 19h8"/><path d="m6 10 2 2-2 2"/></symbol>
+  <symbol id="i-properties" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+</defs>
+</svg>
+
+<div id="app">
+  <header id="topbar">
+    <div class="top-left">
+      <div class="brand">
+        <div class="brand-mark"><svg><use href="#i-logo"/></svg></div>
+        <div class="brand-copy">
+          <span class="brand-name">PDF Studio</span>
+          <span id="docTitle" class="doc-title" role="button" tabindex="0" aria-label="Document name. Click to rename." data-tip="Document name">No document</span>
+        </div>
+      </div>
+      <button id="openBtn" class="top-action"><svg><use href="#i-open"/></svg><span class="txt">Open</span></button>
+      <input id="fileInput" type="file" accept="application/pdf" class="hidden">
+      <button id="addPdfBtn" class="top-action secondary" title="Append PDF or image"><svg><use href="#i-add"/></svg><span class="txt">Add pages</span></button>
+      <input id="addPdfInput" type="file" accept="application/pdf,image/png,image/jpeg" multiple class="hidden">
+      <button id="organizeBtn" class="top-action major-action" title="Organize pages"><svg><use href="#i-organize"/></svg><span class="txt">Organize</span></button>
+      <button id="mergeBtn" class="top-action major-action" title="Combine files"><svg><use href="#i-merge"/></svg><span class="txt">Combine Files</span></button>
+    </div>
+    <div class="top-center">
+      <button id="prevPageBtn" class="iconbtn" title="Previous page"><svg><use href="#i-left"/></svg></button>
+      <button id="pageIndicator" class="nav-chip" title="Go to page">0 / 0</button>
+      <button id="nextPageBtn" class="iconbtn" title="Next page"><svg><use href="#i-right"/></svg></button>
+      <span style="width:5px"></span>
+      <button id="zoomOutBtn" class="iconbtn" title="Zoom out"><svg><use href="#i-minus"/></svg></button>
+      <button id="zoomResetBtn" class="nav-chip" title="Reset zoom">115%</button>
+      <button id="zoomInBtn" class="iconbtn" title="Zoom in"><svg><use href="#i-plus"/></svg></button>
+      <span style="width:5px"></span>
+      <div id="topFind" class="top-find" title="Find in document (Ctrl/⌘+F)">
+        <button id="findRunBtn" class="find-run-btn" type="button" aria-label="Search" title="Search"><svg><use href="#i-search"/></svg></button>
+        <input id="topSearchInput" autocomplete="off" spellcheck="false" placeholder="Find in document…" aria-label="Find in document">
+        <select id="topSearchMode" aria-label="Search match mode" title="Choose partial or exact-word matching">
+          <option value="contains">Contains</option>
+          <option value="exact">Exact word</option>
+        </select>
+        <span id="topSearchCount" class="find-count">0 / 0</span>
+        <button id="findPrevBtn" type="button" aria-label="Previous match" title="Previous match">↑</button>
+        <button id="findNextBtn" type="button" aria-label="Next match" title="Next match">↓</button>
+      </div>
+    </div>
+    <div class="top-right">
+      <button id="undoBtn" class="iconbtn" title="Undo"><svg><use href="#i-undo"/></svg></button>
+      <button id="redoBtn" class="iconbtn" title="Redo"><svg><use href="#i-redo"/></svg></button>
+      <button id="rotateLeftBtn" class="iconbtn" title="Rotate page left"><svg><use href="#i-rotate-l"/></svg></button>
+      <button id="rotateRightBtn" class="iconbtn" title="Rotate page right"><svg><use href="#i-rotate-r"/></svg></button>
+      <button id="saveProjectBtn" class="iconbtn" title="Save editable project"><svg><use href="#i-save"/></svg></button>
+      <button id="openProjectBtn" class="iconbtn" title="Open editable project"><svg><use href="#i-open"/></svg></button>
+      <input id="projectInput" type="file" accept=".pdfstudio,.json" class="hidden">
+      <input id="mergeInput" type="file" accept="application/pdf,image/png,image/jpeg" multiple class="hidden">
+      <button id="overlayBtn" class="iconbtn" title="Overlay revision PDF"><svg><use href="#i-overlay"/></svg></button>
+      <input id="overlayInput" type="file" accept="application/pdf" class="hidden">
+      <div class="review-action-group" aria-label="Review tools">
+        <button id="ocrBtn" class="review-action" title="OCR"><svg><use href="#i-ocr"/></svg><span class="review-action-label">OCR</span></button>
+        <button id="summaryBtn" class="review-action" title="AI Review Tools"><svg><use href="#i-ai"/></svg><span class="review-action-label">AI</span></button>
+        <button id="docChatBtn" class="review-action doc-chat-action" title="Document Chat" aria-controls="docChatPanel" aria-expanded="false"><span class="doc-chat-top-icon" aria-hidden="true">▣</span><span class="review-action-label">Chat</span></button>
+        <button id="imageReviewBtn" class="review-action" title="Review Selected Image Region"><svg><use href="#i-image-review"/></svg><span class="review-action-label">Image</span></button>
+        <button id="copilotPromptsBtn" class="review-action copilot-action" title="Microsoft Copilot Prompt Library"><svg><use href="#i-copilot"/></svg><span class="review-action-label">Copilot</span></button>
+        <button id="aiJobsIndicator" class="review-action ai-jobs-indicator hidden" title="AI Activity & Background Jobs"><span class="ai-jobs-pulse"></span><span id="aiJobsLabel" class="review-action-label">AI · 0</span></button>
+      </div>
+      <button id="settingsBtn" class="iconbtn prefs-action" title="Preferences" aria-label="Preferences"><svg><use href="#i-settings"/></svg></button>
+      <button id="inspectorToggleBtn" class="iconbtn" title="Show properties"><svg><use href="#i-properties"/></svg></button>
+      <button id="exportBtn" class="top-action primary" title="Download reviewed PDF"><svg><use href="#i-download"/></svg><span>Download PDF</span></button>
+    </div>
+  </header>
+
+  <div id="docTabs" aria-label="Open documents"><button id="newTabBtn" type="button">＋ New</button><div id="tabsList"></div></div>
+
+  <div id="mainToolRibbon" aria-label="Markup tool ribbon">
+    <div class="ribbon-tool-group" data-ribbon-group="navigate"><div class="ribbon-tool-buttons">
+      <button class="ribbon-tool-btn toolbtn" data-tool="select" title="Select & Edit Markups (V)"><svg><use href="#i-select"/></svg></button>
+      <button class="ribbon-tool-btn toolbtn" data-tool="pan" title="Pan Hand Tool (H)"><svg><use href="#i-hand"/></svg></button>
+    </div><span>Navigate</span></div><div class="ribbon-divider"></div>
+    <div class="ribbon-tool-group"><div class="ribbon-tool-buttons">
+      <button class="ribbon-tool-btn toolbtn" data-tool="pen" title="Freehand Pen (P)"><svg><use href="#i-pen"/></svg></button>
+      <button class="ribbon-tool-btn toolbtn" data-tool="highlight" title="Freehand Highlighter (U)"><svg><use href="#i-highlight"/></svg></button>
+      <button class="ribbon-tool-btn toolbtn" data-tool="text_highlight" title="Highlight selected PDF text"><svg><use href="#i-highlight-text"/></svg></button>
+      <button class="ribbon-tool-btn toolbtn" data-tool="eraser" title="Delete Markup / Eraser (E)"><svg><use href="#i-eraser"/></svg></button>
+    </div><span>Sketch</span></div><div class="ribbon-divider"></div>
+    <div class="ribbon-tool-group"><div class="ribbon-tool-buttons">
+      <button class="ribbon-tool-btn toolbtn" data-tool="text" title="Text Box (T)"><svg><use href="#i-text"/></svg></button>
+      <button class="ribbon-tool-btn toolbtn" data-tool="callout" title="Callout Leader Note"><svg><use href="#i-callout"/></svg></button>
+      <button class="ribbon-tool-btn toolbtn" data-tool="sticky" title="Review Note"><svg><use href="#i-note"/></svg></button>
+    </div><span>Text &amp; Notes</span></div><div class="ribbon-divider"></div>
+    <div class="ribbon-tool-group"><div class="ribbon-tool-buttons">
+      <button class="ribbon-tool-btn toolbtn" data-tool="rectangle" title="Rectangle (R)"><svg><use href="#i-rect"/></svg></button>
+      <button class="ribbon-tool-btn toolbtn" data-tool="ellipse" title="Ellipse / Circle"><svg><use href="#i-ellipse"/></svg></button>
+      <button class="ribbon-tool-btn toolbtn" data-tool="line" title="Line Segment (L)"><svg><use href="#i-line"/></svg></button>
+      <button class="ribbon-tool-btn toolbtn" data-tool="arrow" title="Leader Arrow (A)"><svg><use href="#i-arrow"/></svg></button>
+      <button class="ribbon-tool-btn toolbtn" data-tool="polyline" title="Polyline"><svg><use href="#i-polyline"/></svg></button>
+      <button class="ribbon-tool-btn toolbtn" data-tool="polygon" title="Polygon"><svg><use href="#i-polygon"/></svg></button>
+    </div><span>Shapes</span></div><div class="ribbon-divider"></div>
+    <div class="ribbon-tool-group"><div class="ribbon-tool-buttons">
+      <button class="ribbon-tool-btn toolbtn" data-tool="cloud" title="Revision Cloud (C)"><svg><use href="#i-cloud"/></svg></button>
+    </div><span>Revisions</span></div><div class="ribbon-divider"></div>
+    <div class="ribbon-tool-group quick-review-group"><div class="ribbon-tool-buttons quick-review-buttons" aria-label="Quick review marks">
+      <button class="ribbon-tool-btn quick-mark-btn" data-quick-mark="check" type="button" title="Quick check mark">✓</button>
+      <button class="ribbon-tool-btn quick-mark-btn" data-quick-mark="x" type="button" title="Quick X mark">✕</button>
+      <button class="ribbon-tool-btn quick-mark-btn" data-quick-mark="checked_box" type="button" title="Quick checked box">☑</button>
+      <button class="ribbon-tool-btn quick-mark-btn" data-quick-mark="box" type="button" title="Quick empty checkbox">☐</button>
+      <button class="ribbon-tool-btn quick-mark-btn" data-quick-mark="question" type="button" title="Quick question mark">?</button>
+    </div><span>Quick Review</span></div><div class="ribbon-divider"></div>
+    <div class="ribbon-tool-group"><div class="ribbon-tool-buttons">
+      <button class="ribbon-tool-btn toolbtn" data-tool="measure_distance" title="Calibrated Length / Distance (M)"><svg><use href="#i-length"/></svg></button>
+      <button class="ribbon-tool-btn toolbtn" data-tool="dimension" title="Dimension Line (D)"><svg><use href="#i-dimension"/></svg></button>
+      <button class="ribbon-tool-btn toolbtn" data-tool="measure_area" title="Area Takeoff"><svg><use href="#i-area"/></svg></button>
+      <button class="ribbon-tool-btn toolbtn" data-tool="measure_perimeter" title="Perimeter Takeoff"><svg><use href="#i-perim"/></svg></button>
+      <button class="ribbon-tool-btn toolbtn" data-tool="measure_angle" title="Angle Measurement"><svg><use href="#i-angle"/></svg></button>
+      <button class="ribbon-tool-btn toolbtn" data-tool="count" title="Count Takeoff"><svg><use href="#i-count"/></svg></button>
+    </div><span>Measurements &amp; Takeoffs</span></div><div class="ribbon-divider"></div>
+    <div class="ribbon-tool-group"><div class="ribbon-tool-buttons">
+      <button class="ribbon-tool-btn toolbtn" data-tool="stamp" title="Review Stamp"><svg><use href="#i-stamp"/></svg></button>
+      <button class="ribbon-tool-btn toolbtn" data-tool="signature" title="Signature"><svg><use href="#i-sign"/></svg></button>
+    </div><span>Certifications</span></div>
+    <div class="ribbon-calibrate-wrap"><button id="ribbonCalibrateBtn" type="button" title="Open Scale Manager"><svg><use href="#i-calibrate"/></svg><span>Calibrate Scale</span></button></div>
+  </div>
+
+  <div id="toolOptionsBar" aria-label="Contextual property ribbon" aria-hidden="false">
+    <div class="ribbon-context"><span class="ribbon-context-dot"></span><div><b id="ribbonContextName">Select</b><small id="ribbonContextHint">Choose a tool or select a markup.</small></div></div>
+    <div id="multiToolHud" class="multi-tool-hud hidden" aria-live="polite">
+      <span id="multiToolHint" class="multi-hint"></span>
+      <button id="multiUndoPointBtn" class="quiet" type="button">Undo point</button>
+      <button id="multiFinishBtn" class="primary" type="button">Finish</button>
+      <button id="multiCancelBtn" class="quiet" type="button">Cancel</button>
+    </div>
+    <div class="ribbon-prop-group" data-ribbon-prop="color"><span class="ribbon-prop-label">Color</span><div id="ribbonColorPalette" class="ribbon-color-palette">
+      <button data-ribbon-color="#ef4444" style="--sw:#ef4444" title="Red"></button><button data-ribbon-color="#f97316" style="--sw:#f97316" title="Orange"></button><button data-ribbon-color="#eab308" style="--sw:#eab308" title="Yellow"></button><button data-ribbon-color="#22c55e" style="--sw:#22c55e" title="Green"></button><button data-ribbon-color="#06b6d4" style="--sw:#06b6d4" title="Cyan"></button><button data-ribbon-color="#3b82f6" style="--sw:#3b82f6" title="Blue"></button><button data-ribbon-color="#a855f7" style="--sw:#a855f7" title="Purple"></button><button data-ribbon-color="#ec4899" style="--sw:#ec4899" title="Pink"></button><button data-ribbon-color="#000000" style="--sw:#000000" title="Black"></button><button data-ribbon-color="#ffffff" style="--sw:#ffffff" title="White"></button>
+      <input id="ribbonStrokeColor" type="color" value="#e5484d" title="Custom color">
+    </div></div>
+    <div class="ribbon-prop-group" data-ribbon-prop="width"><span class="ribbon-prop-label">Width</span><div class="ribbon-width-presets"><button data-ribbon-width="1">1</button><button data-ribbon-width="2">2</button><button data-ribbon-width="3">3</button><button data-ribbon-width="5">5</button><button data-ribbon-width="8">8</button><button data-ribbon-width="12">12</button></div></div>
+    <div class="ribbon-prop-group" data-ribbon-prop="opacity"><span class="ribbon-prop-label">Opacity</span><input id="ribbonOpacity" type="range" min="0.1" max="1" step="0.05" value="1"><span id="ribbonOpacityValue" class="ribbon-value">100%</span></div>
+    <div class="ribbon-prop-group" data-ribbon-prop="arrows"><label>Start <select id="ribbonStartArrow"><option value="none">— None</option><option value="closed_arrow">▶ Closed</option><option value="open_arrow">› Open</option><option value="slash">∕ Slash</option><option value="circle">● Circle</option><option value="diamond">◆ Diamond</option><option value="square">■ Square</option><option value="dimension_tick">Tick</option></select></label><label>End <select id="ribbonEndArrow"><option value="none">— None</option><option value="closed_arrow">▶ Closed</option><option value="open_arrow">› Open</option><option value="slash">∕ Slash</option><option value="circle">● Circle</option><option value="diamond">◆ Diamond</option><option value="square">■ Square</option><option value="dimension_tick">Tick</option></select></label></div>
+    <div class="ribbon-prop-group" data-ribbon-prop="line"><span class="ribbon-prop-label">Style</span><select id="ribbonLineStyle"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option><option value="dash_dot">Dash-Dot</option></select></div>
+    <div class="ribbon-prop-group" data-ribbon-prop="fill"><span class="ribbon-prop-label">Fill</span><button id="ribbonFillNone" class="ribbon-mini-toggle" type="button">None</button><input id="ribbonFillColor" type="color" value="#ffffff" title="Fill color"><input id="ribbonFillOpacity" type="range" min="0.05" max="1" step="0.05" value="0.18" title="Fill opacity"><span id="ribbonFillOpacityValue" class="ribbon-value">18%</span></div>
+    <div class="ribbon-prop-group" data-ribbon-prop="cloud"><span class="ribbon-prop-label">Cloud</span><div class="ribbon-width-presets"><button data-ribbon-cloud="8">S</button><button data-ribbon-cloud="14">M</button><button data-ribbon-cloud="22">L</button></div><button id="ribbonCloudInvert" class="ribbon-mini-toggle" type="button">Normal</button></div>
+    <div class="ribbon-prop-group" data-ribbon-prop="font"><select id="ribbonFontFamily" title="Font family"><option value="sans-serif">Clean Sans</option><option value="architect">Drafting</option><option value="monospace">Monospace</option><option value="serif">Serif</option></select><select id="ribbonFontSize" title="Font size"><option value="8">8 pt</option><option value="9">9 pt</option><option value="10">10 pt</option><option value="11">11 pt</option><option value="12">12 pt</option><option value="14">14 pt</option><option value="16">16 pt</option><option value="18">18 pt</option><option value="20">20 pt</option><option value="24">24 pt</option><option value="28">28 pt</option><option value="32">32 pt</option><option value="40">40 pt</option><option value="48">48 pt</option><option value="64">64 pt</option></select><div class="ribbon-text-buttons"><button id="ribbonBold" type="button" title="Bold"><b>B</b></button><button id="ribbonItalic" type="button" title="Italic"><i>I</i></button><button data-ribbon-align="left" title="Align left">≡</button><button data-ribbon-align="center" title="Align center">≡</button><button data-ribbon-align="right" title="Align right">≡</button></div></div>
+    <div class="ribbon-prop-group" data-ribbon-prop="stamp"><span class="ribbon-prop-label">Stamp</span><select id="ribbonStampText"><option>APPROVED</option><option>REVISED</option><option>REJECTED</option><option>CONFIDENTIAL</option><option>DRAFT</option><option>FINAL</option><option>FOR REVIEW</option><option>NOT FOR CONSTRUCTION</option></select></div>
+    <div class="ribbon-prop-group ribbon-scale-group" data-ribbon-prop="scale"><span id="ribbonScaleLabel">Scale: Uncalibrated</span><button id="ribbonScaleBtn" type="button">Change Scale</button></div>
+    <div id="ribbonSelectionActions" class="ribbon-selection-actions" hidden><button id="ribbonEditProperties" type="button">Properties</button><button id="ribbonEditText" type="button" hidden>Edit Text</button><button id="ribbonLockV265" type="button">Lock</button><button id="ribbonDuplicate" type="button">Duplicate</button><button id="ribbonDelete" class="danger" type="button">Delete</button></div>
+  </div>
+
+  <nav id="toolRail" aria-label="Markup tools">
+    <button class="rail-btn toolbtn active" data-tool="select" data-tip="Select · V"><svg><use href="#i-select"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="pan" data-tip="Pan · H"><svg><use href="#i-hand"/></svg></button>
+    <div class="rail-sep"></div>
+    <button class="rail-btn toolbtn" data-tool="pen" data-tip="Pen · P"><svg><use href="#i-pen"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="highlight" data-tip="Freehand Highlight · U"><svg><use href="#i-highlight"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="text_highlight" data-tip="Highlight Text · drag across selectable PDF text"><svg><use href="#i-highlight-text"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="text" data-tip="Text · T"><svg><use href="#i-text"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="callout" data-tip="Callout"><svg><use href="#i-callout"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="rectangle" data-tip="Rectangle · R"><svg><use href="#i-rect"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="ellipse" data-tip="Ellipse"><svg><use href="#i-ellipse"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="line" data-tip="Line · L"><svg><use href="#i-line"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="arrow" data-tip="Arrow · A"><svg><use href="#i-arrow"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="polyline" data-tip="Polyline"><svg><use href="#i-polyline"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="polygon" data-tip="Polygon"><svg><use href="#i-polygon"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="cloud" data-tip="Revision cloud · C"><svg><use href="#i-cloud"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="sticky" data-tip="Review note"><svg><use href="#i-note"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="stamp" data-tip="Stamp"><svg><use href="#i-stamp"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="signature" data-tip="Signature"><svg><use href="#i-sign"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="eraser" data-tip="Erase markup · E"><svg><use href="#i-eraser"/></svg></button>
+    <div class="rail-sep"></div>
+    <div class="rail-group-label">Takeoff</div>
+    <button class="rail-btn toolbtn" data-tool="measure_distance" data-tip="Length · M"><svg><use href="#i-length"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="dimension" data-tip="Dimension · D"><svg><use href="#i-dimension"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="measure_area" data-tip="Area"><svg><use href="#i-area"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="measure_perimeter" data-tip="Perimeter"><svg><use href="#i-perim"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="measure_angle" data-tip="Angle"><svg><use href="#i-angle"/></svg></button>
+    <button class="rail-btn toolbtn" data-tool="count" data-tip="Count"><svg><use href="#i-count"/></svg></button>
+    <button id="calibrateBtn" class="rail-btn" data-tip="Calibrate scale"><svg><use href="#i-calibrate"/></svg></button>
+    <button id="snapBtn" class="rail-btn active" data-tip="Object snap · hold Shift for 45°"><svg><use href="#i-snap"/></svg></button>
+  </nav>
+
+  <aside id="leftPanel">
+    <button id="leftPanelCollapseBtn" type="button" aria-label="Collapse page preview panel" title="Collapse / expand left panel">‹</button>
+    <div id="leftPanelResizer" role="separator" aria-orientation="vertical" aria-label="Resize left panel" tabindex="0"></div>
+    <div class="panel-tabs">
+      <button class="panel-tab active" data-panel="pages"><span class="tab-icon"><svg><use href="#i-pages"/></svg></span>Pages</button>
+      <button class="panel-tab" data-panel="outline"><span class="tab-icon"><svg><use href="#i-outline"/></svg></span>Index</button>
+      <button class="panel-tab" data-panel="chest"><span class="tab-icon"><svg><use href="#i-tools"/></svg></span>Tools</button>
+      <button class="panel-tab" data-panel="layers"><span class="tab-icon"><svg><use href="#i-layers"/></svg></span>Layers</button>
+      <button class="panel-tab" data-panel="search"><span class="tab-icon"><svg><use href="#i-search"/></svg></span>Search</button>
+    </div>
+    <div id="leftContent" class="panel-content"></div>
+  </aside>
+
+  <main id="workspace">
+    <div id="emptyState" class="loading-card">
+      <h2>Review drawings without the clutter</h2>
+      <div class="lead">Open a PDF, mark it up, calibrate takeoffs, organize sheets, track review comments, and export a flattened deliverable.</div>
+      <div id="dropzone" class="dropzone"><b>Drop a PDF here</b><br><span class="muted">or click to browse</span></div>
+      <div class="empty-shortcuts"><span class="shortcut-pill">V Select</span><span class="shortcut-pill">P Pen</span><span class="shortcut-pill">T Text</span><span class="shortcut-pill">M Measure</span><span class="shortcut-pill">Ctrl+S Project</span></div>
+      <div class="note" style="margin-top:14px">Installable web app. PDF processing stays in your browser; optional AI can use your Gemini or OpenAI API key.</div>
+    </div>
+    <div id="pageWrap" class="page-wrap hidden">
+      <canvas id="pdfCanvas" class="pdf-canvas"></canvas>
+      <canvas id="overlayCanvas" class="hidden"></canvas>
+      <div id="textLayer" class="text-layer"></div>
+      <div id="searchHighlightLayer" class="search-highlight-layer"></div>
+      <svg id="markupSvg" class="markup-svg select-mode" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+    <div id="continuousStack" class="hidden" aria-label="Continuous document view"></div>
+  </main>
+
+  <aside id="docChatPanel" aria-label="Document Chat" aria-hidden="true">
+    <div id="docChatResizer" role="separator" aria-orientation="vertical" aria-label="Resize Document Chat" tabindex="0"></div>
+    <div class="doc-chat-head">
+      <div class="doc-chat-title-wrap"><strong>Document Chat</strong><span id="docChatDocumentName">No document</span></div>
+      <div class="doc-chat-head-actions">
+        <button id="docChatNewBtn" type="button" title="Start a new conversation">New</button>
+        <button id="docChatClearBtn" type="button" title="Clear this document's chat">Clear</button>
+        <button id="docChatCloseBtn" type="button" aria-label="Close Document Chat" title="Close Document Chat">×</button>
+      </div>
+    </div>
+    <div class="doc-chat-controls">
+      <label for="docChatScope">Scope</label>
+      <select id="docChatScope">
+        <option value="all">Entire Document</option>
+        <option value="current">Current Page</option>
+        <option value="selected_pages">Selected Pages</option>
+        <option value="selection">Selection</option>
+      </select>
+      <span id="docChatProviderLabel" class="doc-chat-provider"></span>
+    </div>
+    <div id="docChatIntelStatus" class="doc-chat-intel-status" data-state="idle">Open a PDF to begin.</div>
+    <div id="docChatQuickActions" class="doc-chat-quick-actions" aria-label="Document Chat quick actions">
+      <button type="button" data-doc-chat-quick="Summarize the current page." data-scope="current">Summarize current page</button>
+      <button type="button" data-doc-chat-quick="Explain the selected text and its significance in this document." data-scope="selection">Explain selection</button>
+      <button type="button" data-doc-chat-quick="Find the most relevant references to: " data-prefill="true">Find references</button>
+      <button type="button" data-doc-chat-quick="Summarize the section discussed on the current page." data-scope="current">Summarize section</button>
+    </div>
+    <div id="docChatMessages" class="doc-chat-messages" aria-live="polite"></div>
+    <form id="docChatComposer" class="doc-chat-composer">
+      <textarea id="docChatInput" rows="3" placeholder="Ask about this document…" aria-label="Ask Document Chat"></textarea>
+      <div class="doc-chat-composer-foot">
+        <span id="docChatComposerHint">Enter to send · Shift+Enter for a new line</span>
+        <div class="doc-chat-run-actions">
+          <button id="docChatStopBtn" class="danger hidden" type="button">Stop</button>
+          <button id="docChatSendBtn" class="primary" type="submit">Send</button>
+        </div>
+      </div>
+    </form>
+  </aside>
+
+  <aside id="rightPanel">
+    <div class="inspector">
+      <div class="inspector-head"><strong id="rightTitle">Properties</strong><button id="closeRightBtn" title="Hide properties">×</button></div>
+      <div class="inspector-scroll">
+        <section class="inspector-section">
+          <div class="section-title"><span>Appearance</span><span id="activeToolName" class="active-tool">Select</span></div>
+          <div class="inline-fields">
+            <div class="field"><label>Stroke / width</label><div class="color-field"><input id="strokeColor" type="color" value="#e5484d"><input id="strokeWidth" type="number" min=".5" max="40" step=".5" value="2" title="Line width"></div></div>
+            <div class="field"><label>Opacity</label><div class="range-row"><input id="opacity" type="range" min=".05" max="1" step=".05" value="1"><output id="opacityValue">100%</output></div></div>
+          </div>
+
+          <div id="fillSection" class="context-section">
+            <div class="section-title">Fill</div>
+            <div class="compact-grid">
+              <div class="color-field"><input id="fillColor" type="color" value="#ffffff"><label class="check-row" style="margin:0"><input id="fillNone" type="checkbox" checked><span>No fill</span></label></div>
+              <div class="range-row"><input id="fillOpacity" type="range" min=".05" max="1" step=".05" value=".18"><output id="fillOpacityValue">18%</output></div>
+            </div>
+          </div>
+
+          <div id="lineAdvancedSection" class="context-section" hidden>
+            <div class="section-title">Line & endpoints</div>
+            <div class="field"><label>Line style</label><select id="lineStyle"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option><option value="dash_dot">Dash-dot</option></select></div>
+            <div class="compact-grid">
+              <div class="field"><label>Start</label><select id="startArrowHead"><option value="none">None</option><option value="closed_arrow">Closed arrow</option><option value="open_arrow">Open arrow</option><option value="slash">Slash</option><option value="circle">Circle</option><option value="diamond">Diamond</option><option value="square">Square</option><option value="dimension_tick">Dimension tick</option></select></div>
+              <div class="field"><label>End</label><select id="endArrowHead"><option value="none">None</option><option value="closed_arrow">Closed arrow</option><option value="open_arrow">Open arrow</option><option value="slash">Slash</option><option value="circle">Circle</option><option value="diamond">Diamond</option><option value="square">Square</option><option value="dimension_tick">Dimension tick</option></select></div>
+            </div>
+          </div>
+
+          <div id="textAdvancedSection" class="context-section" hidden>
+            <div class="section-title">Text</div>
+            <div class="compact-grid">
+              <div class="field"><label>Font</label><select id="fontFamily"><option value="sans-serif">Clean Sans</option><option value="architect">Drafting</option><option value="monospace">Monospace</option><option value="serif">Serif</option></select></div>
+              <div class="field"><label>Size</label><input id="fontSize" type="number" min="2" max="200" step="1" value="14"></div>
+            </div>
+            <div class="compact-grid">
+              <div class="seg-buttons"><button id="boldBtn" type="button"><b>B</b></button><button id="italicBtn" type="button"><i>I</i></button></div>
+              <div class="seg-buttons"><button class="alignBtn active" data-align="left" type="button">L</button><button class="alignBtn" data-align="center" type="button">C</button><button class="alignBtn" data-align="right" type="button">R</button></div>
+            </div>
+          </div>
+
+          <div id="cloudAdvancedSection" class="context-section" hidden>
+            <div class="section-title">Revision cloud</div>
+            <div class="compact-grid">
+              <div class="field"><label>Arc radius</label><select id="cloudArcRadius"><option value="8">Small</option><option value="14" selected>Medium</option><option value="22">Large</option></select></div>
+              <label class="check-row" style="align-self:end;margin-bottom:7px"><input id="cloudInverted" type="checkbox"><span>Invert arcs</span></label>
+            </div>
+          </div>
+
+          <div id="stampAdvancedSection" class="context-section" hidden>
+            <div class="section-title">Stamp</div>
+            <div class="field"><label>Preset / text</label><select id="stampText"><option>APPROVED</option><option>REVISED</option><option>REJECTED</option><option>CONFIDENTIAL</option><option>DRAFT</option><option>FINAL</option><option>FOR REVIEW</option><option>NOT FOR CONSTRUCTION</option></select></div>
+          </div>
+
+          <div id="measurementSection" class="context-section" hidden>
+            <div class="section-title">Measurement</div>
+            <div class="inline-readout"><span>Current page scale</span><b id="scaleReadout">Uncalibrated</b></div>
+            <button id="scaleInspectorBtn" style="width:100%;margin-top:7px">Calibrate this page</button>
+          </div>
+
+          <div class="context-section">
+            <div class="section-title">Review metadata</div>
+            <div class="field"><label>Subject</label><input id="subjectInput" value="Markup"></div>
+            <div class="field"><label>Status</label><select id="statusInput"><option>Open</option><option>In Review</option><option>Addressed</option><option>Accepted</option><option>Rejected</option><option>Closed</option></select></div>
+            <div class="field"><label>Layer</label><select id="layerSelect"></select></div>
+            <div class="inspector-actions"><button id="addToChestBtn">Save as tool</button><button id="lockBtn">Lock selected</button></div>
+          </div>
+        </section>
+        <section class="inspector-section">
+          <div class="section-title">Selection</div>
+          <div id="rightBody"></div>
+        </section>
+      </div>
+    </div>
+  </aside>
+
+  <section id="markupsPanel">
+    <div class="marks-head">
+      <div class="marks-title">Markups <span id="marksCount" class="count-badge">0</span></div>
+      <input id="marksFilter" placeholder="Filter markups">
+      <select id="marksStatusFilter"><option value="">All statuses</option><option>Open</option><option>In Review</option><option>Addressed</option><option>Accepted</option><option>Rejected</option><option>Closed</option></select>
+      <select id="marksGroupBy" title="Group Markups List"><option value="none">No grouping</option><option value="page">Group: Page</option><option value="subject">Group: Subject</option><option value="status">Group: Status</option><option value="layer">Group: Layer</option></select>
+      <button id="marksCsvBtn">CSV</button>
+      <button id="toggleMarksBtn" style="margin-left:auto">Expand</button>
+    </div>
+    <div id="takeoffSummary" class="takeoff-summary"><span class="takeoff-chip">No takeoffs yet</span></div>
+    <div class="marks-table-wrap">
+      <table class="marks-table"><thead><tr><th data-sort="page">Page</th><th data-sort="subject">Subject</th><th data-sort="type">Type</th><th data-sort="status">Status</th><th data-sort="layer">Layer</th><th data-sort="author">Author</th><th data-sort="measurement">Measurement</th><th data-sort="comment">Comment</th><th data-sort="modified">Modified</th></tr></thead><tbody id="marksBody"></tbody></table>
+    </div>
+  </section>
+
+  <footer id="statusbar">
+    <span id="runtimeStatus" data-kind="ok">Editor starting…</span>
+    <span id="recoveryStatusV265" data-state="saved">Recovery ready</span>
+    <span id="largeDocIndicator" class="large-doc-badge hidden" title="Large Document Mode is active for memory and rendering performance.">Large Document Mode</span>
+    <button id="docIntelBtn" type="button" class="doc-intel-badge hidden" title="Document Intelligence Engine: Non-blocking background intelligence & citations">Intel · Ready</button>
+    <span class="status-spacer"></span>
+    <button id="statusAiJobsBtn" type="button" class="status-ai-btn hidden" title="View running/recent AI background tasks">AI · 0 running</button>
+    <span id="coordReadout">Ready</span>
+  </footer>
+</div>
+<div id="modalRoot"></div><div id="toastWrap" class="toast-wrap"></div>
+<div id="hoverTooltip" aria-hidden="true"><div class="tt-title"></div><div class="tt-desc"></div></div><div id="contextRoot"></div>
+<div id="importProgressOverlay" class="hidden" role="status" aria-live="polite" aria-busy="true"><div class="import-progress-card"><div class="import-progress-top"><div class="import-progress-icon"></div><div class="import-progress-copy"><b id="importProgressTitle">Importing document…</b><span id="importProgressDetail">Preparing file…</span></div><div id="importProgressPercent" class="import-progress-percent">0%</div></div><div class="import-progress-track"><div id="importProgressBar" class="import-progress-bar"></div></div><div class="import-progress-foot"><span id="importProgressStage">Reading file</span><span id="importProgressBytes"></span><button id="importCancelBtn" type="button" style="min-height:24px;padding:2px 8px;margin-left:auto">Cancel</button></div></div></div>
+<script src="assets/app.js"></script>
+<script src="assets/document-chat.js"></script>
+<script src="assets/pwa-shell.js"></script>
+</body>
+</html>

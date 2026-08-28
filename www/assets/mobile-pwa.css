@@ -1,0 +1,142 @@
+/* PDF Studio v3.0 PWA M1 — additive mobile shell only. */
+:root{
+  --pwa-safe-top:env(safe-area-inset-top,0px);
+  --pwa-safe-right:env(safe-area-inset-right,0px);
+  --pwa-safe-bottom:env(safe-area-inset-bottom,0px);
+  --pwa-safe-left:env(safe-area-inset-left,0px);
+  --mobile-nav-h:56px;
+}
+html.pwa-runtime,html.pwa-runtime body{overscroll-behavior:none}
+body.pwa-installed #topbar{padding-top:max(4px,var(--pwa-safe-top))}
+.mobile-only-v300{display:none!important}
+#mobileBackdropV300{display:none;position:fixed;inset:0;background:rgba(5,9,13,.5);z-index:505;backdrop-filter:blur(1.5px)}
+#mobileMoreSheetV300,#pwaInstallSheetV300{display:none}
+
+@media(max-width:700px){
+  :root{--top-h:50px!important;--tabs-h:31px!important;--mainribbon-h:0px!important;--toolopts-h:0px!important;--markups-h:0px!important;--status-h:20px!important}
+  .mobile-only-v300{display:flex!important}
+  html,body{height:100%;height:100dvh;touch-action:manipulation}
+  body{padding-bottom:calc(var(--mobile-nav-h) + var(--pwa-safe-bottom));}
+  #app,body:not(.right-open) #app{
+    height:calc(100dvh - var(--mobile-nav-h) - var(--pwa-safe-bottom))!important;
+    grid-template-columns:minmax(0,1fr)!important;
+    grid-template-rows:var(--top-h) var(--tabs-h) minmax(0,1fr) var(--status-h)!important;
+    grid-template-areas:"top" "tabs" "main" "status"!important;
+  }
+  #topbar{
+    grid-area:top!important;
+    grid-template-columns:minmax(0,1fr) auto!important;
+    grid-template-rows:1fr!important;
+    min-height:var(--top-h)!important;height:var(--top-h)!important;
+    padding:calc(3px + var(--pwa-safe-top)) 5px 3px max(5px,var(--pwa-safe-left))!important;
+    gap:4px!important;
+  }
+  .top-left{grid-column:1!important;grid-row:1!important;overflow:hidden!important;gap:3px!important}
+  .top-right{grid-column:2!important;grid-row:1!important;gap:3px!important}
+  .top-center{display:none!important}
+  .brand{flex-basis:31px!important;width:31px!important}.brand-mark{width:29px;height:29px}.brand-copy{display:none!important}
+  #addPdfBtn,#organizeBtn,#mergeBtn,#ocrBtn,#summaryBtn,#imageReviewBtn,#copilotPromptsBtn,#undoBtn,#redoBtn,#rotateLeftBtn,#rotateRightBtn,#saveProjectBtn,#openProjectBtn,#overlayBtn,#inspectorToggleBtn{display:none!important}
+  #openBtn{display:flex!important;min-width:32px!important;width:32px!important;height:31px!important;padding:0!important;justify-content:center!important}
+  #openBtn .txt{display:none!important}
+  #settingsBtn{display:grid!important;width:31px!important;height:31px!important;min-height:31px!important}
+  #exportBtn{display:flex!important;width:35px!important;height:31px!important;min-height:31px!important;padding:0!important;justify-content:center!important}
+  #exportBtn span{display:none!important}
+  #docTabs{grid-area:tabs!important;height:var(--tabs-h)!important;padding:2px max(4px,var(--pwa-safe-right)) 2px max(4px,var(--pwa-safe-left))!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none}
+  #docTabs::-webkit-scrollbar{display:none}.doc-tab{min-width:100px!important;max-width:175px!important;height:27px!important}.doc-tab .tab-name{font-size:10px!important}
+  #newTabBtn{height:27px!important;min-height:27px!important;padding:0 8px!important}
+  #workspace{grid-area:main!important;min-width:0!important;min-height:0!important;position:relative!important;padding-bottom:6px!important}
+  #workspace,#continuousStack{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  .page-wrap{margin:6px auto 8px!important}.cont-page{padding:15px 0 4px!important}.cont-page-label,.cont-page-hint{font-size:8px!important}
+  #continuousStack{padding:6px 2px 12px!important;gap:8px!important}
+  #statusbar{grid-area:status!important;height:var(--status-h)!important;min-height:var(--status-h)!important;padding:1px max(4px,var(--pwa-safe-right)) 1px max(4px,var(--pwa-safe-left))!important;font-size:8px!important;white-space:nowrap!important;overflow:hidden!important}
+  #coordReadout,.status-fill{display:none!important}
+
+  /* Phone navigation */
+  #mobileNavV300{
+    display:grid!important;grid-template-columns:repeat(5,1fr);position:fixed;z-index:620;left:0;right:0;bottom:0;
+    min-height:calc(var(--mobile-nav-h) + var(--pwa-safe-bottom));padding:4px max(4px,var(--pwa-safe-right)) var(--pwa-safe-bottom) max(4px,var(--pwa-safe-left));
+    background:rgba(20,25,30,.97);border-top:1px solid #3b4651;box-shadow:0 -8px 22px rgba(0,0,0,.28);backdrop-filter:blur(18px)
+  }
+  .mobile-nav-btn-v300{border:0!important;background:transparent!important;border-radius:8px!important;min-width:0!important;min-height:48px!important;padding:3px 2px!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:2px!important;color:#c7d0d9!important;font-size:9px!important;box-shadow:none!important}
+  .mobile-nav-btn-v300 .mobile-nav-icon-v300{font-size:19px;line-height:19px;color:#e9f0f6}.mobile-nav-btn-v300.active{background:#28323c!important;color:#fff!important}.mobile-nav-btn-v300:active{transform:none!important;background:#303b46!important}
+
+  /* Left navigation becomes a drawer. */
+  #leftPanel{
+    display:block!important;position:fixed!important;z-index:540!important;left:0!important;top:calc(var(--top-h) + var(--tabs-h))!important;bottom:calc(var(--mobile-nav-h) + var(--pwa-safe-bottom))!important;
+    width:min(88vw,360px)!important;max-width:88vw!important;transform:translateX(-103%);transition:transform .18s ease!important;border-right:1px solid #4a5661!important;box-shadow:14px 0 34px rgba(0,0,0,.38)!important;background:#1b2026!important
+  }
+  body.mobile-left-open #leftPanel{transform:translateX(0)!important}
+  body.left-collapsed #leftContent{display:block!important}body.left-collapsed .panel-tabs{grid-template-columns:repeat(5,1fr)!important;grid-template-rows:1fr!important;height:37px!important;padding-top:0!important}body.left-collapsed .panel-tab{font-size:9px!important;width:auto!important;min-width:0!important;min-height:36px!important}body.left-collapsed .panel-tab .tab-icon{display:none!important}
+  #leftPanelCollapseBtn,#leftPanelResizer{display:none!important}.panel-tabs{height:37px!important}.panel-tab{min-height:36px!important}.panel-content{padding:6px!important}
+
+  /* Main tool ribbon becomes a bottom tool drawer. */
+  #mainToolRibbon{
+    display:flex!important;position:fixed!important;z-index:560!important;left:6px!important;right:6px!important;bottom:calc(var(--mobile-nav-h) + var(--pwa-safe-bottom) + 6px)!important;top:auto!important;
+    height:auto!important;max-height:57dvh!important;min-height:0!important;padding:8px!important;gap:5px!important;flex-wrap:wrap!important;align-content:flex-start!important;overflow:auto!important;
+    background:#1b2229!important;border:1px solid #4a5661!important;border-radius:13px!important;box-shadow:0 -14px 38px rgba(0,0,0,.42)!important;transform:translateY(calc(100% + var(--mobile-nav-h) + 30px));transition:transform .18s ease!important
+  }
+  body.mobile-tools-open #mainToolRibbon{transform:translateY(0)!important}
+  #mainToolRibbon .ribbon-tool-group{height:auto!important;display:flex!important;flex-wrap:wrap!important;gap:4px!important;border:0!important;padding:3px!important}
+  #mainToolRibbon .ribbon-tool-group>span{display:block!important;width:100%!important;font-size:9px!important;color:#8997a3!important;margin:2px 0 3px!important}
+  #mainToolRibbon .ribbon-divider{display:none!important}.ribbon-tool-btn{width:38px!important;height:38px!important;min-height:38px!important;border-radius:8px!important}.ribbon-tool-btn svg{width:19px!important;height:19px!important}
+  .ribbon-context,.ribbon-calibrate-wrap{display:none!important}
+
+  /* Contextual properties become a compact bar above mobile nav. */
+  #toolOptionsBar{
+    display:none!important;position:fixed!important;z-index:575!important;left:6px!important;right:6px!important;bottom:calc(var(--mobile-nav-h) + var(--pwa-safe-bottom) + 6px)!important;top:auto!important;
+    width:auto!important;height:auto!important;max-height:42dvh!important;padding:6px!important;overflow:auto!important;background:#202831!important;border:1px solid #4b5966!important;border-radius:12px!important;box-shadow:0 -10px 28px rgba(0,0,0,.38)!important
+  }
+  body.tool-options-visible:not(.mobile-tools-open):not(.mobile-marks-open):not(.right-open) #toolOptionsBar{display:flex!important}
+  #toolOptionsBar .ribbon-context{display:flex!important;min-width:70px!important}.ribbon-prop-group,.ribbon-selection-actions{height:auto!important;min-height:34px!important;flex-wrap:wrap!important}
+
+  /* Markups list becomes a bottom sheet. */
+  #markupsPanel{
+    display:flex!important;position:fixed!important;z-index:555!important;left:6px!important;right:6px!important;bottom:calc(var(--mobile-nav-h) + var(--pwa-safe-bottom) + 6px)!important;top:auto!important;
+    height:min(52dvh,470px)!important;min-height:260px!important;border:1px solid #4a5661!important;border-radius:13px!important;box-shadow:0 -14px 38px rgba(0,0,0,.42)!important;transform:translateY(calc(100% + var(--mobile-nav-h) + 30px));transition:transform .18s ease!important;overflow:hidden!important
+  }
+  body.mobile-marks-open #markupsPanel{transform:translateY(0)!important}.marks-head{height:auto!important;min-height:38px!important;flex-wrap:wrap!important;padding:5px!important}.marks-head input,.marks-head select{display:block!important;max-width:115px!important;height:28px!important}.marks-table-wrap{display:block!important;overflow:auto!important}.marks-table{min-width:620px!important}
+  #toggleMarksBtn{display:none!important}
+
+  /* Existing Properties inspector becomes a true phone bottom sheet. */
+  #rightPanel{
+    display:block!important;position:fixed!important;z-index:570!important;left:6px!important;right:6px!important;bottom:calc(var(--mobile-nav-h) + var(--pwa-safe-bottom) + 6px)!important;top:auto!important;
+    width:auto!important;max-width:none!important;height:min(58dvh,520px)!important;border:1px solid #4a5661!important;border-radius:13px!important;box-shadow:0 -14px 38px rgba(0,0,0,.44)!important;transform:translateY(calc(100% + var(--mobile-nav-h) + 30px))!important;transition:transform .18s ease!important;overflow:hidden!important
+  }
+  body:not(.right-open) #rightPanel{display:block!important}body.right-open #rightPanel{transform:translateY(0)!important}.inspector-head{min-height:42px!important}.inspector-scroll{-webkit-overflow-scrolling:touch}
+
+  /* Document Chat becomes a full-height mobile panel while preserving the same conversation. */
+  #docChatPanel{
+    display:flex!important;position:fixed!important;z-index:610!important;left:0!important;right:0!important;top:calc(var(--top-h) + var(--tabs-h))!important;bottom:calc(var(--mobile-nav-h) + var(--pwa-safe-bottom))!important;
+    width:auto!important;max-width:none!important;height:auto!important;border:0!important;border-top:1px solid #4a5661!important;border-radius:0!important;box-shadow:0 -12px 34px rgba(0,0,0,.42)!important;transform:translateX(104%)!important;transition:transform .18s ease!important
+  }
+  body.doc-chat-open #docChatPanel{visibility:visible!important;pointer-events:auto!important;transform:translateX(0)!important}
+  #docChatResizer{display:none!important}.doc-chat-head{min-height:45px!important;padding-left:max(10px,var(--pwa-safe-left))!important;padding-right:max(7px,var(--pwa-safe-right))!important}.doc-chat-title-wrap span{max-width:44vw!important}.doc-chat-controls{padding-left:max(9px,var(--pwa-safe-left))!important;padding-right:max(9px,var(--pwa-safe-right))!important}.doc-chat-messages{padding-left:max(9px,var(--pwa-safe-left))!important;padding-right:max(9px,var(--pwa-safe-right))!important;-webkit-overflow-scrolling:touch}.doc-chat-bubble{max-width:96%!important;font-size:12px!important}.doc-chat-composer{padding-left:max(9px,var(--pwa-safe-left))!important;padding-right:max(9px,var(--pwa-safe-right))!important}.doc-chat-composer textarea{font-size:16px!important;min-height:55px!important}.doc-chat-composer-foot>span{display:none!important}.doc-chat-quick-actions button{min-height:29px!important;height:29px!important;font-size:10px!important}
+
+  body.mobile-left-open #mobileBackdropV300,body.mobile-tools-open #mobileBackdropV300,body.mobile-marks-open #mobileBackdropV300,body.mobile-more-open #mobileBackdropV300{display:block!important}
+  body.right-open #mobileBackdropV300{display:block!important}
+
+  /* Search becomes a full-width floating strip below tabs. */
+  #topFind{position:fixed!important;z-index:590!important;left:5px!important;right:5px!important;top:calc(var(--top-h) + var(--tabs-h) + 4px)!important;width:auto!important;max-width:none!important;height:38px!important;grid-template-columns:27px minmax(0,1fr) 76px auto 28px 28px 28px!important;box-shadow:0 10px 28px rgba(0,0,0,.35)!important;border-color:#4a5865!important}
+  #topFind input,#topFind select{font-size:13px!important;height:30px!important}#topFind select{width:76px!important}
+
+  #mobileMoreSheetV300,#pwaInstallSheetV300{
+    position:fixed;z-index:585;left:6px;right:6px;bottom:calc(var(--mobile-nav-h) + var(--pwa-safe-bottom) + 6px);padding:10px;background:#1b2229;border:1px solid #4a5661;border-radius:14px;box-shadow:0 -14px 38px rgba(0,0,0,.44)
+  }
+  body.mobile-more-open #mobileMoreSheetV300{display:block!important}
+  #mobileMoreSheetV300 .mobile-sheet-title-v300,#pwaInstallSheetV300 .mobile-sheet-title-v300{font-size:12px;font-weight:750;margin:1px 2px 9px;color:#eef3f7}
+  .mobile-more-grid-v300{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.mobile-more-action-v300{min-height:52px!important;padding:6px!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center}.mobile-more-action-v300 b{font-size:16px}.mobile-more-action-v300 span{font-size:9px;color:#cbd5de}
+  .mobile-install-note-v300{font-size:11px;line-height:1.5;color:#b9c4ce;margin:4px 1px 9px}.mobile-install-actions-v300{display:flex;gap:7px;justify-content:flex-end}
+  #pwaInstallSheetV300.open{display:block!important;z-index:650}.pwa-install-step-v300{display:flex;gap:9px;align-items:flex-start;padding:7px 3px;border-top:1px solid #303a43}.pwa-install-step-v300:first-of-type{border-top:0}.pwa-install-num-v300{width:23px;height:23px;flex:0 0 23px;display:grid;place-items:center;border-radius:50%;background:#2c3946;color:#d9e8f5;font-weight:800}
+
+  .modal-backdrop{padding:calc(6px + var(--pwa-safe-top)) max(6px,var(--pwa-safe-right)) calc(var(--mobile-nav-h) + var(--pwa-safe-bottom) + 6px) max(6px,var(--pwa-safe-left))!important;align-items:flex-end!important}.modal,.modal.large{width:100%!important;max-width:100%!important;max-height:88dvh!important;border-radius:14px 14px 10px 10px!important}.modal-body{padding:9px!important;-webkit-overflow-scrolling:touch}
+  .context-menu{max-width:calc(100vw - 12px)!important}
+  button,input,select,textarea{font-size:max(12px,1em)}
+}
+
+@media(max-width:420px){
+  .mobile-more-grid-v300{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #docTabs{padding-right:2px!important}.doc-tab{min-width:90px!important;max-width:145px!important}
+  #topbar{padding-left:3px!important;padding-right:3px!important}
+  #openBtn,#settingsBtn{width:29px!important;min-width:29px!important}.review-action-group{display:none!important}
+  #mainToolRibbon{left:4px!important;right:4px!important}.ribbon-tool-btn{width:36px!important;height:36px!important;min-height:36px!important}
+}

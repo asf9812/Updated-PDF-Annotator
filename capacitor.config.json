@@ -1,0 +1,8 @@
+{
+  "appId": "com.pdfstudio.engineering",
+  "appName": "PDF Studio",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
