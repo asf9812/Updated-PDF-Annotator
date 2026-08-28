@@ -6,6 +6,7 @@ This project is prepared for Google AI Studio **Build** as a full-stack web app.
 
 - `GEMINI_API_KEY`: Google AI Studio automatically configures this server-side for Gemini-enabled apps.
 - `OPENAI_API_KEY`: optional. Add it in **Google AI Studio → Settings → Secrets** if you want the hosted app to offer OpenAI without entering a key on every device.
+- `GOOGLE_DRIVE_CLIENT_ID`: optional public browser OAuth client ID for user-authorized Document Intelligence backups. Add the published PDF Studio origin to the OAuth client's authorized JavaScript origins. Do not use or embed a client secret.
 - Never hard-code either secret into `www/assets/app.js`, `index.html`, or a Git repository.
 
 ## AI access choices inside PDF Studio
@@ -30,7 +31,7 @@ Google AI Studio officially supports importing an existing app from GitHub in Bu
 4. Select the repository.
 5. Paste the contents of `AI_STUDIO_IMPORT_PROMPT.md` into the Build chat.
 6. Let AI Studio install/preview the app.
-7. Open **Settings → Secrets** and confirm `GEMINI_API_KEY` exists. Add `OPENAI_API_KEY` only if you want hosted OpenAI.
+7. Open **Settings → Secrets** and confirm `GEMINI_API_KEY` exists. Add `OPENAI_API_KEY` only if you want hosted OpenAI. Add the public `GOOGLE_DRIVE_CLIENT_ID` configuration only if you want optional Drive index backup.
 8. Test PDF opening, AI Review, Image AI, OCR, Compare, project save/reopen, and mobile layout.
 9. Choose **Publish** when ready. AI Studio deploys the full-stack app to Cloud Run and can provide an `ai.studio` subdomain.
 

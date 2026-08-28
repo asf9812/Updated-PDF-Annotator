@@ -11,7 +11,7 @@
   window.addEventListener('appinstalled', () => { installPrompt = null; body.classList.add('pwa-installed'); updateInstallLabel(); });
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-    window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch(err => console.warn('PWA service worker', err)));
+    window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' }).catch(err => console.warn('PWA service worker', err)));
   }
 
   const html = `
@@ -146,9 +146,9 @@
       try{
         if (typeof toast === 'function') toast('Preparing standalone compatibility copy…');
         const getText = async path => { const r = await fetch(path, {cache:'no-store'}); if(!r.ok) throw new Error(`Could not read ${path}`); return r.text(); };
-        const [pdfjs,worker,pdflib,baseCss,mobileCss,appSource,chatSource,shellSource] = await Promise.all([
+        const [pdfjs,worker,pdflib,baseCss,mobileCss,buildSource,appSource,storageSource,chatSource,shellSource] = await Promise.all([
           getEngineText('pdfjs',ENGINE_URLS.pdfjs),getEngineText('worker',ENGINE_URLS.worker),getEngineText('pdflib',ENGINE_URLS.pdflib),
-          getText('assets/app.css'),getText('assets/mobile-pwa.css'),getText('assets/app.js'),getText('assets/document-chat.js'),getText('assets/pwa-shell.js')
+          getText('assets/app.css'),getText('assets/mobile-pwa.css'),getText('assets/build-info.js'),getText('assets/app.js'),getText('assets/document-intelligence-storage.js'),getText('assets/document-chat.js'),getText('assets/pwa-shell.js')
         ]);
         const clone=document.documentElement.cloneNode(true);
         clone.querySelectorAll('link[rel="stylesheet"],link[rel="manifest"],link[rel="apple-touch-icon"],script[src]').forEach(x=>x.remove());
@@ -163,7 +163,9 @@
         const style=document.createElement('style');style.textContent=baseCss+'\n'+mobileCss;clone.querySelector('head').appendChild(style);
         const addEngine=(id,txt)=>{const sc=document.createElement('script');sc.id='embedded-'+id;sc.type='application/octet-stream';sc.dataset.encoding='base64';sc.textContent=bytesToBase64(new TextEncoder().encode(txt));clone.querySelector('head').appendChild(sc)};
         addEngine('pdfjs',pdfjs);addEngine('worker',worker);addEngine('pdflib',pdflib);
+        const buildTag=document.createElement('script');buildTag.textContent=buildSource;clone.querySelector('body').appendChild(buildTag);
         const appTag=document.createElement('script');appTag.textContent=appSource;clone.querySelector('body').appendChild(appTag);
+        const storageTag=document.createElement('script');storageTag.textContent=storageSource;clone.querySelector('body').appendChild(storageTag);
         const chatTag=document.createElement('script');chatTag.textContent=chatSource;clone.querySelector('body').appendChild(chatTag);
         const shellTag=document.createElement('script');shellTag.textContent=shellSource;clone.querySelector('body').appendChild(shellTag);
         const standalone='<!doctype html>\n'+clone.outerHTML;

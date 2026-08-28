@@ -245,6 +245,20 @@ await check('Known request-scoped citation tokens are hidden while friendly navi
   const cleanedVariants = env.api.__test.documentChatVisibleAnswer('Use [SOURCE ID: RTREQMTCK3M6NRSZI5LS1] and Citation RTREQMTCK3M6NRSZI5LS1. Preserve [FIELD NOTE].', ['RTREQMTCK3M6NRSZI5LS1']);
   assert.doesNotMatch(cleanedVariants, /RTREQMTCK3M6NRSZI5LS1/);
   assert.match(cleanedVariants, /\[FIELD NOTE\]/);
+  const hostedIds = ['RTREQMTD552MF18CQO2S1', 'RTREQMTD552MF18CQO2S6'];
+  const hostedCitations = [
+    { id: hostedIds[0], fingerprint: 'CITE', pageId: 'p12', pageNumber: 199, section: 'Section 4.2' },
+    { id: hostedIds[1], fingerprint: 'CITE', pageId: 'p12', pageNumber: 204, sheetLabel: 'C-101', section: 'General' }
+  ];
+  const hostedMessage = { id: 'hosted-citations', role: 'assistant', status: 'completed', text: 'Fallback visible text', rawText: `Use [${hostedIds[0]}] and [SOURCE ID: ${hostedIds[1]}]. Keep [PUBLIC NOTE].`, citations: hostedCitations };
+  const hostedHtml = env.api.__test.renderDocumentChatMessageHtml(hostedMessage, 'CITE');
+  const hostedVisibleText = hostedHtml.replace(/<[^>]*>/g, ' ');
+  assert.doesNotMatch(hostedVisibleText, /RTREQMTD552MF18CQO2S[16]/);
+  assert.match(hostedHtml, /data-doc-chat-citation="RTREQMTD552MF18CQO2S1"/);
+  assert.match(hostedHtml, /doc-chat-inline-citation/);
+  assert.match(hostedHtml, /Page 199 · Section 4\.2/);
+  assert.match(hostedHtml, /Sheet C-101/);
+  assert.match(hostedHtml, /\[PUBLIC NOTE\]/);
   const rendered = env.document.elements.get('docChatMessages').innerHTML;
   assert.doesNotMatch(rendered, />\s*\[?R[A-Z0-9]+S1\]?/);
   assert.match(rendered, /Page 12 · Section 4\.2/);

@@ -3,6 +3,9 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+await import('./www/assets/build-info.js');
+const BUILD_INFO = globalThis.PDF_STUDIO_BUILD;
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WWW_ROOT = path.join(__dirname, 'www');
 const PORT = Number(process.env.PORT || 3000);
@@ -118,12 +121,20 @@ function apiStatus(res) {
   sendJson(res, 200, {
     ok: true,
     app: 'PDF Studio Engineering Review',
-    version: '3.0-AIStudio-M3',
+    version: BUILD_INFO.friendlyVersion,
+    build: BUILD_INFO.packageVersion,
     source: 'server-secrets',
     providers: {
       gemini: Boolean(String(process.env.GEMINI_API_KEY || '').trim()),
       openai: Boolean(String(process.env.OPENAI_API_KEY || '').trim())
-    }
+    },
+    googleDriveConfigured: Boolean(String(process.env.GOOGLE_DRIVE_CLIENT_ID || '').trim())
+  });
+}
+
+function publicConfig(res) {
+  sendJson(res, 200, {
+    googleDriveClientId: String(process.env.GOOGLE_DRIVE_CLIENT_ID || '').trim()
   });
 }
 
@@ -140,7 +151,8 @@ async function serveStatic(req, res, url) {
     const data = await readFile(filePath);
     const ext = path.extname(filePath).toLowerCase();
     const isSw = path.basename(filePath) === 'service-worker.js';
-    const cache = ext === '.html' || ext === '.webmanifest' || isSw
+    const isBuildInfo = path.basename(filePath) === 'build-info.js' && path.basename(path.dirname(filePath)) === 'assets';
+    const cache = ext === '.html' || ext === '.webmanifest' || isSw || isBuildInfo
       ? 'no-cache'
       : 'public, max-age=3600';
     const headers = {
@@ -174,6 +186,7 @@ async function serveStatic(req, res, url) {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    if (req.method === 'GET' && url.pathname === '/api/config') return publicConfig(res);
     if (req.method === 'GET' && url.pathname === '/api/ai/status') return apiStatus(res);
     if (req.method === 'POST' && url.pathname === '/api/ai/gemini') return await proxyGemini(req, res);
     if (req.method === 'POST' && url.pathname === '/api/ai/openai') return await proxyOpenAI(req, res);
@@ -188,6 +201,6 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`PDF Studio v3.0 AI Studio M3 listening on port ${PORT}`);
+  console.log(`PDF Studio ${BUILD_INFO.friendlyVersion} (${BUILD_INFO.packageVersion}) listening on port ${PORT}`);
   console.log(`Hosted Gemini: ${process.env.GEMINI_API_KEY ? 'configured' : 'not configured'} · Hosted OpenAI: ${process.env.OPENAI_API_KEY ? 'configured' : 'not configured'}`);
 });

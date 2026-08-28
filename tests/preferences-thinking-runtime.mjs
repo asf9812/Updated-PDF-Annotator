@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
+import { webcrypto } from "node:crypto";
 
 const appPath = new URL("../www/assets/app.js", import.meta.url);
 const chatPath = new URL("../www/assets/document-chat.js", import.meta.url);
 const swPath = new URL("../www/service-worker.js", import.meta.url);
+const buildPath = new URL("../www/assets/build-info.js", import.meta.url);
+const storagePath = new URL("../www/assets/document-intelligence-storage.js", import.meta.url);
 const app = fs.readFileSync(appPath, "utf8");
 const chat = fs.readFileSync(chatPath, "utf8");
 const sw = fs.readFileSync(swPath, "utf8");
+const buildInfo = fs.readFileSync(buildPath, "utf8");
+const storageModule = fs.readFileSync(storagePath, "utf8");
 
 const oldSettingsBinding = "bind('settingsBtn','click',openSettings);";
 const newSettingsBinding = "bind('settingsBtn','click',()=>openSettings());";
@@ -85,6 +90,14 @@ class FakeElement {
     return index >= 0 ? this.parentNode.children[index + 1] || null : null;
   }
 
+  get firstChild() {
+    return this.children[0] || null;
+  }
+
+  querySelector(selector) {
+    return this.ownerDocument.querySelector(selector);
+  }
+
   addEventListener(type, handler) {
     if (!this.listeners.has(type)) this.listeners.set(type, []);
     this.listeners.get(type).push(handler);
@@ -131,6 +144,17 @@ class FakeDocument {
   }
 
   registerMarkup(parent, html) {
+    const buttonPattern = /<button\b([^>]*)>([\s\S]*?)<\/button>/gi;
+    for (const match of html.matchAll(buttonPattern)) {
+      const attrs = match[1];
+      const id = attrs.match(/\bid="([^"]+)"/i)?.[1];
+      if (!id) continue;
+      const button = new FakeElement("button", this);
+      button.id = id;
+      button.textContent = match[2].replace(/<[^>]*>/g, "");
+      parent.appendChild(button);
+    }
+
     const inputPattern = /<input\b([^>]*)>/gi;
     for (const match of html.matchAll(inputPattern)) {
       const attrs = match[1];
@@ -164,10 +188,14 @@ class FakeDocument {
     const aiGrid = this.createElement("div");
     const aiBody = this.createElement("div");
     const advancedBody = this.createElement("div");
+    const generalPane = this.createElement("div");
+    const storagePane = this.createElement("div");
     this.selectors.set('[data-pref-pane="view"] .pref-grid', viewGrid);
     this.selectors.set('[data-pref-pane="ai"] .pref-section:nth-child(2) .pref-grid', aiGrid);
     this.selectors.set('[data-pref-pane="ai"] .pref-section:nth-child(2) .pref-section-body', aiBody);
     this.selectors.set('[data-pref-pane="advanced"] .pref-section .pref-section-body', advancedBody);
+    this.selectors.set('[data-pref-pane="general"]', generalPane);
+    this.selectors.set('[data-pref-pane="storage"]', storagePane);
 
     for (const [id, label] of [
       ["setAiProvider", "Default AI provider"],
@@ -190,7 +218,7 @@ class FakeDocument {
     this.saveButton.textContent = "Save Preferences";
     this.saveButton.dataset.modalVal = "save";
     this.saveButton.onclick = () => {};
-    return { viewGrid, aiGrid, aiBody, advancedBody };
+    return { viewGrid, aiGrid, aiBody, advancedBody, generalPane, storagePane };
   }
 }
 
@@ -241,6 +269,18 @@ function createContext(storage, document = new FakeDocument(), bases = {}) {
     },
     setTimeout,
     clearTimeout,
+    crypto: webcrypto,
+    TextEncoder,
+    TextDecoder,
+    Uint8Array,
+    ArrayBuffer,
+    Blob,
+    Response,
+    CompressionStream,
+    DecompressionStream,
+    URLSearchParams,
+    navigator: { clipboard: { async writeText() {} }, storage: { async estimate() { return { usage: 100, quota: 1000 }; } } },
+    confirm: () => true,
     hostedAiJson: bases.hostedAiJson || (async () => ({ ok: true })),
     personalGeminiJson: bases.personalGeminiJson || (async () => ({ ok: true })),
     personalOpenAiJson: bases.personalOpenAiJson || (async () => ({ ok: true })),
@@ -282,6 +322,8 @@ async function openViaRealGear(storage, handlerExpression = extractSettingsHandl
   vm.runInContext(`globalThis.__settingsHandler = (${handlerExpression});`, context);
   document.settingsButton.addEventListener("click", context.__settingsHandler);
   vm.runInContext(settingsUpgradeSource, context);
+  vm.runInContext(buildInfo, context);
+  vm.runInContext(storageModule, context);
   document.settingsButton.click();
   await new Promise(resolve => setTimeout(resolve, 10));
   return runtime;
@@ -306,6 +348,8 @@ await test("Settings gear resolves the final Preferences renderer at invocation 
   assert.ok(document.getElementById("setCrossProviderFallback"));
   assert.ok(document.getElementById("setGeminiThinkingLevel"));
   assert.ok(document.getElementById("setOpenAiReasoningLevel"));
+  assert.ok(document.getElementById("pdfStudioAboutM315"));
+  assert.ok(document.getElementById("openDocIntelStorageManager"));
 });
 
 await test("Regression harness detects the obsolete captured-renderer failure mode", async () => {
@@ -443,8 +487,9 @@ await test("Invocation-time binding remains and the obsolete permanent model cat
   assert.ok(!app.includes('class="set-model-thinking"'));
 });
 
-await test("M3.13 cache and M1.0 chat schema invariants are preserved", async () => {
-  assert.match(sw, /pdf-studio-v3\.0-aistudio-m3\.13/);
+await test("M3.19 shared cache identity and M1.0 chat schema invariants are preserved", async () => {
+  assert.match(buildInfo, /pdf-studio-v3\.0-aistudio-m3\.19/);
+  assert.match(sw, /PDF_STUDIO_BUILD\.cacheVersion/);
   assert.match(sw, /pathname\.startsWith\('\/api\/'\)/);
   assert.match(sw, /caches\.keys\(\)/);
   assert.match(sw, /caches\.match\('\.\/index\.html'\)/);

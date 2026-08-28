@@ -1,8 +1,55 @@
-# PDF Studio v3.0 — Google AI Studio M3.13
+# PDF Studio v3.0 — Google AI Studio M3.19
 
 This branch takes the accepted **v3.0 PWA M1 / v2.68 feature baseline** and prepares it as a Google AI Studio full-stack web app without rewriting the PDF editor.
 
-## MathPrint, citations, and current-model reasoning (M3.13 corrective)
+
+## M3.19 Path Measurement accuracy & takeoff compatibility corrective
+
+- Double-click finishing is now event-aware: the second pointerdown that belongs to the browser double-click gesture is tracked only in transient screen/event coordinates and removed before commit when it actually added a vertex. This prevents mouse jitter from adding a false calibrated segment at 25%, 100%, or 400% zoom.
+- The existing Path Measurement geometry tolerance remains `0.75` drawing units. Legitimate short final segments created with a normal click and explicit Finish/Enter are not removed by the double-click corrective.
+- Takeoff detail export restores the established M3.17 first seven columns exactly: `Category`, `Subject`, `Page`, `Value`, `Unit`, `Formatted`, `Scale`. `Page Label` and `Segments` are appended additively.
+- Existing Length, Dimension, Area, Perimeter, and Count takeoff rows retain their first-seven meanings/order. Path Measurement exports `Category = Path Measurement` and its segment count in the appended `Segments` field.
+- M3.19 adds 16/16 focused executable checks while the updated inherited M3.18 suite remains 107/107, for **123/123 automated checks**.
+
+
+## M3.18 Continuous Path Measurement
+
+- Adds **Path Measurement** beside the existing straight Distance measurement. It creates one calibrated, connected multi-segment measurement without changing the normal Polyline markup tool.
+- Click/tap to add vertices; the active HUD reports the preview segment and cumulative total. Finish with the explicit Finish control, Enter/Return, or double-click; Escape cancels and Backspace/Delete removes the latest active vertex.
+- Geometry is stored in existing base PDF/page coordinates and tied to one page. Cumulative length is the sum of every Euclidean segment in page space multiplied by the page's existing calibration ratio/unit.
+- Finished paths reuse normal vertex handles, measurement styling, calibration updates, takeoff/reporting, PDF export, `.pdfstudio` persistence, continuous scrolling, drawing constraints, and lightweight Undo/Redo.
+- Touch/mobile receives the same explicit Finish control; a path cannot silently continue into another page coordinate system.
+- The focused M3.18 executable suite passes 27/27 and all inherited M3.17 checks remain 80/80, for **107/107 automated checks**.
+
+## M3.17 delete-path unification corrective
+
+- Document Intelligence Diagnostics → Clear Cache now uses the same strict lifecycle-safe Storage Manager delete operation instead of the generic error-swallowing `cacheDelete()` helper.
+- The authoritative local-index delete path is prepareDelete → strict IndexedDB delete → finishDelete on confirmed success, with cancelDelete/recovery on failure.
+- A failed Diagnostics clear keeps the persistent index authoritative, restores/reloads coherent in-memory state, surfaces an error, and never shows a false cache-cleared success.
+- Storage Manager → Clear All now attempts each Document Intelligence fingerprint independently, refreshes the actual remaining index list, and accurately reports successful and failed deletions without touching Document Chat, project/markup data, Recovery, signatures, or unrelated cache keys.
+- M3.17 retains the accepted M3.16 generation tracking, extraction/enrichment quiescence, failure recovery, Document Intelligence `m1.2`, Document Chat `m1.0`, and portable index format `1`.
+- All inherited 77/77 M3.16 checks plus Tests J/K/L 3/3 pass, for 80/80 total automated checks.
+
+## M3.16 storage failure recovery corrective
+
+- Removes the short M3.15 quiescence deadline so long local OCR can finish invalidated work safely before a storage mutation proceeds.
+- Failed replace/delete preparation and IndexedDB failures recover runtime state truthfully: stale prior Processing becomes Paused/resumable unless a real current-generation processor exists.
+- Failed replace/delete paths preserve the prior index and its completed pages, chunks, sections, OCR, checkpoints, and enrichment progress.
+- The lifecycle barrier now waits for both extraction and standalone Document Intelligence enrichment; matching enrichment cancellation continues through the existing AI Job Manager/AbortController.
+- M3.16 retains Document Intelligence `m1.2`, Document Chat `m1.0`, portable index format `1`, `Cache-Control: no-cache` build identity, and `updateViaCache: 'none'` service-worker registration.
+- All inherited 72/72 M3.15 checks plus 5/5 M3.16 failure-recovery checks pass, for 77/77 total.
+
+## Document Intelligence storage and portable indexes (M3.19)
+
+- Preferences → Storage & Recovery includes a Document Intelligence Storage Manager that lists only `doc-intel-` records from `pdf-studio-engine-cache-v1`.
+- Per-document and total sizes are deterministic UTF-8 `JSON.stringify(record)` byte counts labeled as logical index size, while `navigator.storage.estimate()` is labeled separately as whole-site storage.
+- Complete and partial M1.2 indexes export and import as checksum-validated `.pdfindex` packages. GZIP is used through `CompressionStream` when available, with an uncompressed JSON fallback.
+- Imports validate the portable format, SHA-256 checksum, M1.2 schema, internal metadata, and exact PDF fingerprint before writing to IndexedDB. Existing indexes require an explicit conflict choice.
+- Optional manual Google Drive backup uses Google Identity Services with `drive.file`, stores the same `.pdfindex` bytes, updates an existing backup by fingerprint/app properties, and never persists OAuth access tokens.
+- Preferences → General includes About and Copy Version Info. UI, server status, package, and service-worker identity now share M3.19 build metadata.
+- Recognized request-scoped Document Chat source tokens are converted at the final presentation boundary into friendly clickable page, section, or sheet references. Unknown bracketed text is preserved.
+
+## MathPrint, citations, and current-model reasoning (M3.13 retained)
 
 - Completed Document Chat responses use the existing MathPrint/MathJax scheduler for inline and display LaTeX while preserving Markdown and code blocks.
 - Request-scoped source IDs remain internal; visible answers use the existing friendly page/sheet citation buttons.
@@ -28,7 +75,7 @@ This branch takes the accepted **v3.0 PWA M1 / v2.68 feature baseline** and prep
 - Provides local fast paths for page/reference searches while Document Intelligence continues indexing.
 - Does not add embeddings, a vector database, or another provider client.
 
-Document Chat history is stored in the local browser cache under its own `m1.0` schema and is not added to `.pdfstudio` projects by default. The PWA cache version is `m3.13`.
+Document Chat history is stored in the local browser cache under its own `m1.0` schema and is not added to `.pdfstudio` projects by default. Document Intelligence remains `m1.2`, portable index format is `1`, and the PWA cache version is `m3.19`.
 
 ## What changed in M2
 
@@ -55,8 +102,9 @@ Document Chat history is stored in the local browser cache under its own `m1.0` 
 2. Keep `server.mjs` as the Node entry point and `npm start` as the start command.
 3. Confirm the automatically supplied `GEMINI_API_KEY` exists in **Settings → Secrets**.
 4. Optional: add `OPENAI_API_KEY` in **Settings → Secrets** if you want ChatGPT/OpenAI baked into the hosted app too.
-5. Preview and test the app.
-6. Publish from AI Studio when ready.
+5. Optional: add the public `GOOGLE_DRIVE_CLIENT_ID` configuration value to enable least-privilege user-authorized Drive index backup. Do not add an OAuth client secret.
+6. Preview and test the app.
+7. Publish from AI Studio when ready.
 
 See `AI_STUDIO_SETUP.md` and `AI_STUDIO_IMPORT_PROMPT.md` for the exact migration workflow.
 

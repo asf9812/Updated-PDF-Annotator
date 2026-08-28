@@ -15,7 +15,7 @@ const OCR_ENGINE_URLS={
   core:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',
   lang:'https://tessdata.projectnaptha.com/4.0.0'
 };
-const APP_VERSION='3.0-AIStudio-M2';
+const APP_VERSION=globalThis.PDF_STUDIO_BUILD?.friendlyVersion||'M3.19';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const uid=(p='id')=>`${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -4691,11 +4691,11 @@ function downloadTakeoffCsvV266(anns){
 }
 async function downloadTakeoffXlsxV266(anns){
   const details=takeoffDetailMatrixV266(anns),totals=takeoffTotalsMatrixV266(anns);if(details.length===1){toast('No takeoffs are available in that scope.','error');return false}
-  try{const XLSX=await ensureSheetJsV256(),wb=XLSX.utils.book_new(),ws1=XLSX.utils.aoa_to_sheet(details),ws2=XLSX.utils.aoa_to_sheet(totals);ws1['!cols']=[{wch:14},{wch:28},{wch:8},{wch:14},{wch:10},{wch:20},{wch:32}];ws2['!cols']=[{wch:14},{wch:28},{wch:16},{wch:10},{wch:10}];XLSX.utils.book_append_sheet(wb,ws1,'Takeoffs');XLSX.utils.book_append_sheet(wb,ws2,'Totals');const bytes=XLSX.write(wb,{bookType:'xlsx',type:'array'});downloadBlob(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),`${takeoffExportBaseNameV266()}_takeoff_summary.xlsx`);toast('Takeoff Excel workbook downloaded.','success');return true}catch(err){console.warn('Takeoff Excel export',err);toast('Excel export could not load. Downloading CSV instead.','warn');return downloadTakeoffCsvV266(anns)}
+  try{const XLSX=await ensureSheetJsV256(),wb=XLSX.utils.book_new(),ws1=XLSX.utils.aoa_to_sheet(details),ws2=XLSX.utils.aoa_to_sheet(totals);ws1['!cols']=[{wch:18},{wch:28},{wch:8},{wch:14},{wch:10},{wch:20},{wch:32},{wch:16},{wch:10}];ws2['!cols']=[{wch:14},{wch:28},{wch:16},{wch:10},{wch:10}];XLSX.utils.book_append_sheet(wb,ws1,'Takeoffs');XLSX.utils.book_append_sheet(wb,ws2,'Totals');const bytes=XLSX.write(wb,{bookType:'xlsx',type:'array'});downloadBlob(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),`${takeoffExportBaseNameV266()}_takeoff_summary.xlsx`);toast('Takeoff Excel workbook downloaded.','success');return true}catch(err){console.warn('Takeoff Excel export',err);toast('Excel export could not load. Downloading CSV instead.','warn');return downloadTakeoffCsvV266(anns)}
 }
 function openTakeoffExportV266(){
   if(!takeoffEntriesV266(state.annotations).length){toast('Add a Length, Dimension, Area, Perimeter, or Count takeoff first.','error');return}
-  showModal('Export Takeoff Summary',`<div class="form-row"><label>Export scope</label><select id="takeoffExportScopeV266"><option value="all">All document takeoffs</option><option value="filtered">Current Markups List filter</option><option value="selected">Selected takeoffs only</option></select></div><div class="note">The detail export includes category, subject, page, numeric value, unit, formatted value, and page scale. Totals are kept separate by <b>category + subject + unit</b> so unlike quantities are never combined.</div>`,[{text:'Cancel',value:null},{text:'CSV',value:'csv'},{text:'Excel .xlsx',primary:true,value:'xlsx'}],v=>{if(!v)return;const anns=takeoffExportAnnotationsV266($('#takeoffExportScopeV266')?.value||'all');if(v==='xlsx')downloadTakeoffXlsxV266(anns);else downloadTakeoffCsvV266(anns)},false)
+  showModal('Export Takeoff Summary',`<div class="form-row"><label>Export scope</label><select id="takeoffExportScopeV266"><option value="all">All document takeoffs</option><option value="filtered">Current Markups List filter</option><option value="selected">Selected takeoffs only</option></select></div><div class="note">The detail export preserves category, subject, page, numeric value, unit, formatted value, and page scale, then appends native Page Label and Segments. Totals are kept separate by <b>category + subject + unit</b> so unlike quantities are never combined.</div>`,[{text:'Cancel',value:null},{text:'CSV',value:'csv'},{text:'Excel .xlsx',primary:true,value:'xlsx'}],v=>{if(!v)return;const anns=takeoffExportAnnotationsV266($('#takeoffExportScopeV266')?.value||'all');if(v==='xlsx')downloadTakeoffXlsxV266(anns);else downloadTakeoffCsvV266(anns)},false)
 }
 function ensureTakeoffExportButtonV266(){
   if($('#takeoffExportBtnV266'))return;const after=$('#marksCsvBtn');if(!after)return;const b=document.createElement('button');b.id='takeoffExportBtnV266';b.type='button';b.textContent='Takeoff';b.title='Export takeoff details and category totals to Excel or CSV';after.insertAdjacentElement('afterend',b);b.addEventListener('click',openTakeoffExportV266)
@@ -7445,8 +7445,12 @@ var createAiJob, updateAiJob, cancelAiJob, syncAiJobsBadge, openAiJobsManagerMod
       targetTab.intelGeneration = (targetTab.intelGeneration || 0) + 1;
       const gen = targetTab.intelGeneration;
       targetTab.enrichmentRunning = true;
+      targetTab.enrichmentRunningGeneration = gen;
       runHierarchicalAiEnrichment(record, fingerprint, gen, targetTab).finally(() => {
-        targetTab.enrichmentRunning = false;
+        if (targetTab.enrichmentRunningGeneration === gen) {
+          targetTab.enrichmentRunning = false;
+          targetTab.enrichmentRunningGeneration = null;
+        }
       });
     }
   }
@@ -7534,6 +7538,7 @@ var createAiJob, updateAiJob, cancelAiJob, syncAiJobsBadge, openAiJobsManagerMod
     if (!pageCount) return null;
 
     targetTab.intelRunning = true;
+    targetTab.intelRunningGeneration = generationToken;
     const isCurrent = () => targetTab.cachedFingerprint === fingerprint && targetTab.intelGeneration === generationToken && targetTab.intelState?.status !== "paused";
 
     // 1. Fetch or initialize record skeleton
@@ -7833,7 +7838,10 @@ var createAiJob, updateAiJob, cancelAiJob, syncAiJobsBadge, openAiJobsManagerMod
 
       return record;
     } finally {
-      targetTab.intelRunning = false;
+      if (targetTab.intelRunningGeneration === generationToken) {
+        targetTab.intelRunning = false;
+        targetTab.intelRunningGeneration = null;
+      }
     }
   }
 
@@ -7865,6 +7873,7 @@ var createAiJob, updateAiJob, cancelAiJob, syncAiJobsBadge, openAiJobsManagerMod
       provider: "gemini",
       model: enrichmentModel
     });
+    job.documentFingerprint = fingerprint;
 
     const cacheKey = "doc-intel-" + fingerprint;
 
@@ -8238,6 +8247,137 @@ Provide a 3-4 sentence comprehensive executive engineering summary of the entire
     return triggerDocumentIntelligencePreparation(true);
   };
 
+  function documentIntelligenceTabsForFingerprint(fingerprint) {
+    return (state.tabs || []).filter(tab => tab?.cachedFingerprint === fingerprint);
+  }
+
+  function hasCurrentDocumentIntelligenceActivity(tab) {
+    if (!tab) return false;
+    const generation = tab.intelGeneration;
+    return Boolean(
+      (tab.intelRunning && tab.intelRunningGeneration === generation) ||
+      (tab.enrichmentRunning && tab.enrichmentRunningGeneration === generation)
+    );
+  }
+
+  function hasAnyDocumentIntelligenceActivity(tab) {
+    return Boolean(tab?.intelRunning || tab?.enrichmentRunning);
+  }
+
+  function cancelDocumentIntelligenceEnrichmentJobs(fingerprint) {
+    for (const job of state.aiJobs?.values?.() || []) {
+      if (job?.task === "enrichment" && job.documentFingerprint === fingerprint && ["preparing", "running", "retrying"].includes(job.status)) {
+        cancelAiJob(job.id);
+      }
+    }
+  }
+
+  async function waitForDocumentIntelligenceQuiescence(fingerprint, tabs = documentIntelligenceTabsForFingerprint(fingerprint)) {
+    while (tabs.some(hasAnyDocumentIntelligenceActivity)) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+  }
+
+  function resumableDocumentIntelligenceState(previousState, record) {
+    const progressPct = Number(previousState?.progressPct ?? record?.progressPct ?? 0);
+    const completed = Array.isArray(record?.pages) ? record.pages.filter(page => page?.stages?.chunks === "complete" || page?.stages?.text === "complete").length : 0;
+    const total = Number(record?.pageCount || 0);
+    return {
+      status: "paused",
+      progressPct: Number.isFinite(progressPct) ? progressPct : 0,
+      statusText: total > 0 ? `Paused · resumable (${completed}/${total} pages)` : "Paused · resumable"
+    };
+  }
+
+  async function restoreDocumentIntelligenceMutationState(token, existingRecord = null) {
+    if (!token) return;
+    const fingerprint = token.fingerprint;
+    const currentRecord = existingRecord || state.documentIntelligenceByFingerprint.get(fingerprint) || token.existingRecord || null;
+    const hasCurrentActivity = documentIntelligenceTabsForFingerprint(fingerprint).some(hasCurrentDocumentIntelligenceActivity);
+    let recoveredRecord = currentRecord;
+
+    if (currentRecord?.status === "processing" && !hasCurrentActivity) {
+      recoveredRecord = { ...currentRecord, ...resumableDocumentIntelligenceState(null, currentRecord), updatedAt: Date.now() };
+      state.documentIntelligenceByFingerprint.set(fingerprint, recoveredRecord);
+      if (state.docIntelligence?.fingerprint === fingerprint || activeTab()?.cachedFingerprint === fingerprint) state.docIntelligence = recoveredRecord;
+      try {
+        await cacheSet("doc-intel-" + fingerprint, recoveredRecord);
+      } catch (error) {
+        console.warn("Could not persist paused Document Intelligence recovery state; existing cache data remains authoritative:", error);
+      }
+    } else if (recoveredRecord) {
+      state.documentIntelligenceByFingerprint.set(fingerprint, recoveredRecord);
+      if (state.docIntelligence?.fingerprint === fingerprint || activeTab()?.cachedFingerprint === fingerprint) state.docIntelligence = recoveredRecord;
+    }
+
+    for (const item of token.priorStates || []) {
+      if (!item?.tab || hasCurrentDocumentIntelligenceActivity(item.tab)) continue;
+      const previous = item.intelState;
+      item.tab.intelState = previous?.status === "processing"
+        ? resumableDocumentIntelligenceState(previous, recoveredRecord)
+        : (previous ? { ...previous } : (recoveredRecord?.status === "processing" ? resumableDocumentIntelligenceState(null, recoveredRecord) : null));
+    }
+    updateDocIntelStatusBadge();
+  }
+
+  async function prepareDocumentIntelligenceStorageMutation(fingerprint, mode, details = {}) {
+    const tabs = documentIntelligenceTabsForFingerprint(fingerprint);
+    const token = {
+      fingerprint,
+      mode,
+      existingRecord: details.existing || state.documentIntelligenceByFingerprint.get(fingerprint) || null,
+      priorStates: tabs.map(tab => ({ tab, intelState: tab.intelState ? { ...tab.intelState } : null }))
+    };
+    try {
+      for (const tab of tabs) {
+        tab.intelGeneration = (tab.intelGeneration || 0) + 1;
+        tab.intelState = {
+          status: "idle",
+          progressPct: tab.intelState?.progressPct || 0,
+          statusText: mode === "delete" ? "Clearing local intelligence…" : "Replacing local intelligence…"
+        };
+      }
+      cancelDocumentIntelligenceEnrichmentJobs(fingerprint);
+      await waitForDocumentIntelligenceQuiescence(fingerprint, tabs);
+      return token;
+    } catch (error) {
+      await restoreDocumentIntelligenceMutationState(token, token.existingRecord);
+      throw error;
+    }
+  }
+
+  async function activateImportedDocumentIntelligenceRecord(record) {
+    if (!record?.fingerprint) return;
+    state.documentIntelligenceByFingerprint.set(record.fingerprint, record);
+    for (const tab of documentIntelligenceTabsForFingerprint(record.fingerprint)) {
+      tab.intelState = {
+        status: record.status || "paused",
+        progressPct: record.progressPct || 0,
+        statusText: record.statusText || "Restored portable index"
+      };
+    }
+    if (activeTab()?.cachedFingerprint === record.fingerprint) state.docIntelligence = record;
+    updateDocIntelStatusBadge();
+  }
+
+  function finishDocumentIntelligenceDelete(fingerprint) {
+    state.documentIntelligenceByFingerprint.delete(fingerprint);
+    for (const tab of documentIntelligenceTabsForFingerprint(fingerprint)) tab.intelState = null;
+    if (state.docIntelligence?.fingerprint === fingerprint) state.docIntelligence = null;
+    updateDocIntelStatusBadge();
+  }
+
+  globalThis.PDFStudioDocumentIntelligenceLifecycle = {
+    async prepareReplace(fingerprint, details) { return prepareDocumentIntelligenceStorageMutation(fingerprint, "replace", details); },
+    async finishReplace() {},
+    async cancelReplace(_fingerprint, details) { await restoreDocumentIntelligenceMutationState(details?.token, details?.existing); },
+    async prepareDelete(fingerprint, details) { return prepareDocumentIntelligenceStorageMutation(fingerprint, "delete", details); },
+    async finishDelete(fingerprint) { finishDocumentIntelligenceDelete(fingerprint); },
+    async cancelDelete(_fingerprint, details) { await restoreDocumentIntelligenceMutationState(details?.token, details?.existing); },
+    async activateImportedRecord(record) { await activateImportedDocumentIntelligenceRecord(record); },
+    isProcessing(fingerprint) { return documentIntelligenceTabsForFingerprint(fingerprint).some(hasCurrentDocumentIntelligenceActivity); }
+  };
+
   clearDocumentIntelligence = async function(fingerprint) {
     const curTab = typeof activeTab === "function" ? activeTab() : null;
     let targetFp = fingerprint || curTab?.cachedFingerprint;
@@ -8245,19 +8385,18 @@ Provide a 3-4 sentence comprehensive executive engineering summary of the entire
       targetFp = await computeDocumentFingerprint(curTab.sources, curTab.pages);
       curTab.cachedFingerprint = targetFp;
     }
-    if (!targetFp) return;
-    await cacheDelete("doc-intel-" + targetFp);
-    state.documentIntelligenceByFingerprint.delete(targetFp);
-    const tab = state.tabs.find(t => t.cachedFingerprint === targetFp) || curTab;
-    if (tab) {
-      tab.intelState = null;
-      tab.cachedFingerprint = null;
+    if (!targetFp) return false;
+    try {
+      const storage = globalThis.PDFStudioDocumentIntelligenceStorage;
+      if (typeof storage?.deleteLocalIndex !== "function") throw new Error("Document Intelligence storage is unavailable.");
+      const deleted = await storage.deleteLocalIndex(targetFp);
+      if (!deleted) throw new Error("No local Document Intelligence index was found to delete.");
+      toast("Document intelligence cache cleared.", "success");
+      return true;
+    } catch (error) {
+      toast(`Could not clear Document Intelligence cache: ${error.message}`, "error");
+      return false;
     }
-    if (state.docIntelligence?.fingerprint === targetFp) {
-      state.docIntelligence = null;
-    }
-    updateDocIntelStatusBadge();
-    toast("Document intelligence cache cleared.", "success");
   };
 
   function generateHighlightSnippet(text = "", terms = [], phrase = "") {
@@ -8513,6 +8652,10 @@ Provide a 3-4 sentence comprehensive executive engineering summary of the entire
     const intel = state.docIntelligence;
     const curTab = typeof activeTab === "function" ? activeTab() : null;
     const tabState = curTab?.intelState;
+    const storageApi = globalThis.PDFStudioDocumentIntelligenceStorage;
+    const localIndexBytes = intel && storageApi ? storageApi.logicalSize(intel) : 0;
+    const portableIndexBytes = intel && storageApi ? storageApi.portableSizes.get(intel.fingerprint) : null;
+    const driveBackupInfo = intel && storageApi ? storageApi.driveBackups.get(intel.fingerprint) : null;
     const isPaused = tabState?.status === "paused" || intel?.status === "paused";
     const isProcessing = tabState?.status === "processing" || intel?.status === "processing";
 
@@ -8551,6 +8694,14 @@ Provide a 3-4 sentence comprehensive executive engineering summary of the entire
             <b>${intel ? (intel.stats.processingTimeMs || 0) + ' ms' : '—'}</b>
             <span>Processing Time</span>
           </div>
+          <div class="doc-intel-stat-card">
+            <b>${storageApi ? storageApi.formatBytes(localIndexBytes) : '—'}</b>
+            <span>Local Index Size</span>
+          </div>
+          <div class="doc-intel-stat-card">
+            <b>${intel?.pages?.length || 0} / ${totalP}</b>
+            <span>Indexed Pages</span>
+          </div>
         </div>
 
         <div class="doc-intel-section-card" style="margin-top:6px">
@@ -8577,6 +8728,8 @@ Provide a 3-4 sentence comprehensive executive engineering summary of the entire
             <div>Fingerprint (SHA-256): <code style="color:#6ee7b7;font-size:10px">${escapeHtml(intel?.fingerprint || curTab?.cachedFingerprint || 'Not computed')}</code></div>
             <div>Schema Version: <code style="color:#93c5fd">${DOCUMENT_INTELLIGENCE_SCHEMA_VERSION}</code></div>
             <div>Storage Engine: <span style="color:#f1f5f9">IndexedDB (<code style="color:#6ee7b7">doc-intel-${escapeHtml(intel?.fingerprint || curTab?.cachedFingerprint || '')}</code>)</span></div>
+            <div>Portable Backup: <span style="color:#f1f5f9">${portableIndexBytes && storageApi ? storageApi.formatBytes(portableIndexBytes) : 'Not exported'}</span></div>
+            <div>Drive Backup: <span style="color:#f1f5f9">${driveBackupInfo ? `Backed up ${escapeHtml(fmtDate(driveBackupInfo.backedUpAt || driveBackupInfo.modifiedTime || ''))}` : 'Not backed up'}</span></div>
             <div>Status: <b style="color:${intel?.status === 'ready' ? '#34d399' : (isPaused ? '#f59e0b' : (isProcessing ? '#fbbf24' : '#94a3b8'))}">${isPaused ? 'Paused' : (intel?.status === 'ready' ? 'Ready' : (tabState?.statusText || 'Idle'))}</b></div>
             <div style="margin-top:4px;display:flex;align-items:center;gap:8px">
               <label class="check-inline" style="font-size:10.5px;cursor:pointer">
@@ -9276,3 +9429,199 @@ Provide a 3-4 sentence comprehensive executive engineering summary of the entire
   syncAiJobsBadge();
   updateDocIntelStatusBadge();
 })();
+
+// ---------- M3.18 Continuous Path Measurement ----------
+// Additive measurement type only. Reuses the accepted multi-point drawing, page calibration,
+// base-PDF coordinate geometry, vertex handles, constraints, history, takeoff, project, and export paths.
+(function installContinuousPathMeasurementM318(){
+  const PATH_TYPE_M318='measure_path';
+  const PathM318=globalThis.PDFStudioPathMeasurement;
+  if(!PathM318){console.error('Path Measurement geometry helper did not load.');return}
+  // M3.19 keeps double-click recognition ephemeral and screen-coordinate based.
+  // It removes only a vertex proven to be the second click of the finishing gesture.
+  const pathDoubleClickTrackerM319=PathM318.createDoubleClickFinishTracker({maxDelayMs:750,maxScreenDistance:16});
+
+  function pathPageM318(source){
+    const id=source?.pageId||source?.measurementPageId||state.currentPageId;
+    return pageById(id)||currentPage();
+  }
+  function pathMeasureM318(page,points){
+    const result=PathM318.measure(points,page?.calibration);
+    return{value:result.value,formatted:`${formatNumber(result.value)} ${result.unit}`};
+  }
+  function syncPathMetadataM318(a,page=pathPageM318(a)){
+    if(!a||a.type!==PATH_TYPE_M318||!page)return a;
+    const metric=PathM318.measure(a.points,page.calibration);
+    a.measure={value:metric.value,formatted:`${formatNumber(metric.value)} ${metric.unit}`};
+    a.measurementType='Path Measurement';
+    a.segmentCount=metric.segments;
+    a.measurementUnit=metric.unit;
+    a.measurementScale=deepClone(page.calibration||{ratio:1,unit:'pt',label:'Uncalibrated'});
+    return a;
+  }
+  function activePathPageMatchesM318(pageId){
+    const m=state.multi;
+    return !m||m.type!==PATH_TYPE_M318||!m.pageId||PathM318.samePage(m.pageId,pageId);
+  }
+  function addPathVertexM318(pt,ev,page=currentPage()){
+    if(!page)return false;
+    const m=state.multi;
+    if(m?.type===PATH_TYPE_M318&&!activePathPageMatchesM318(page.id)){
+      toast('Finish or cancel the current Path Measurement before measuring another page.','warn');
+      return false;
+    }
+    const anchor=m?.type===PATH_TYPE_M318?m.points?.at(-1)||null:null;
+    const snapped=snapPoint(pt,anchor,ev);
+    if(!m||m.type!==PATH_TYPE_M318){state.multi={type:PATH_TYPE_M318,pageId:page.id,points:[snapped],hover:snapped,closeReady:false};return true}
+    const next=PathM318.addVertex(m.points,snapped);
+    if(next.length!==m.points.length)m.points=next;
+    m.hover=snapped;m.closeReady=false;return true;
+  }
+  function commitPathPointerM319(pt,ev,page=currentPage()){
+    if(!page)return false;
+    const before=state.multi?.type===PATH_TYPE_M318?state.multi.points.length:0;
+    const accepted=addPathVertexM318(pt,ev,page);
+    const after=state.multi?.type===PATH_TYPE_M318?state.multi.points.length:before;
+    if(accepted)pathDoubleClickTrackerM319.recordPointerDown({event:ev,pageId:page.id,beforeCount:before,afterCount:after});
+    return accepted;
+  }
+  function finishPathDoubleClickM319(ev){
+    const m=state.multi;if(!m||m.type!==PATH_TYPE_M318)return false;
+    const decision=pathDoubleClickTrackerM319.resolveDoubleClick({event:ev,pageId:m.pageId,pointCount:m.points.length});
+    if(decision.discardLastVertex&&decision.vertexIndex===m.points.length-1){m.points.pop();m.hover=m.points.at(-1)||null}
+    pathDoubleClickTrackerM319.reset();
+    return finishMulti();
+  }
+
+  const baseMeasureForM318=measureFor;
+  measureFor=function(p,type,points){return type===PATH_TYPE_M318?pathMeasureM318(p,points):baseMeasureForM318(p,type,points)};
+
+  const baseToolDisplayNameM318=toolDisplayName;
+  toolDisplayName=function(type){return type===PATH_TYPE_M318?'Path Measurement':baseToolDisplayNameM318(type)};
+  const baseIconForTypeM318=iconForType;
+  iconForType=function(type){return type===PATH_TYPE_M318?'⌁↔':baseIconForTypeM318(type)};
+
+  const baseSetToolM318=setTool;
+  setTool=function(tool,preserveStyle=false){const result=baseSetToolM318(tool,preserveStyle);if(tool===PATH_TYPE_M318&&!preserveStyle){state.style.startArrowHead='none';state.style.endArrowHead='none';syncStyleControls();renderToolOptionsBar()}return result};
+
+  const baseMultiLabelM318=multiLabel;
+  multiLabel=function(type){return type===PATH_TYPE_M318?'Path Measurement':baseMultiLabelM318(type)};
+
+  const baseUpdateMultiToolHudM318=updateMultiToolHud;
+  updateMultiToolHud=function(){
+    baseUpdateMultiToolHudM318();
+    const m=state.multi,hud=$('#multiToolHud'),hint=$('#multiToolHint'),finish=$('#multiFinishBtn'),undo=$('#multiUndoPointBtn');
+    if(!hud)return;
+    hud.classList.toggle('path-measure-hud-v318',m?.type===PATH_TYPE_M318);
+    if(!m||m.type!==PATH_TYPE_M318||!hint||!finish||!undo)return;
+    const page=pathPageM318(m),metric=PathM318.preview(m.points,m.hover,page?.calibration),count=m.points.length;
+    hint.innerHTML=`<b>Path Measurement</b> · ${metric.committedSegments} segment${metric.committedSegments===1?'':'s'} · Segment: ${formatNumber(metric.segment)} ${escapeHtml(metric.unit)} · <strong>Total: ${formatNumber(metric.total)} ${escapeHtml(metric.unit)}</strong>`;
+    finish.textContent='Finish';finish.disabled=!PathM318.canFinish(m.points);undo.disabled=count<2;
+  };
+
+  const baseCancelMultiM318=cancelMulti;
+  cancelMulti=function(){if(state.multi?.type!==PATH_TYPE_M318)return baseCancelMultiM318();pathDoubleClickTrackerM319.reset();state.multi=null;renderMarkupLayer();toast('Path Measurement canceled.')};
+  const baseUndoMultiPointM318=undoMultiPoint;
+  undoMultiPoint=function(){if(state.multi?.type===PATH_TYPE_M318)pathDoubleClickTrackerM319.reset();return baseUndoMultiPointM318()};
+
+  const baseFinishMultiM318=finishMulti;
+  finishMulti=function(){
+    const m=state.multi;if(!m||m.type!==PATH_TYPE_M318)return baseFinishMultiM318();
+    pathDoubleClickTrackerM319.reset();
+    const points=PathM318.normalizePoints(m.points);
+    if(!PathM318.canFinish(points)){toast('Path Measurement needs at least two distinct points.','error');renderMarkupLayer();return false}
+    const page=pageById(m.pageId);if(!page){toast('The measurement page is no longer available. Cancel and start again.','error');return false}
+    const a=styleToAnn(PATH_TYPE_M318,m.pageId);a.points=points;syncPathMetadataM318(a,page);
+    state.multi=null;completePlacement(a,PATH_TYPE_M318);return true;
+  };
+
+  const baseAnnMarkupM318=annMarkup;
+  annMarkup=function(a){if(a?.type===PATH_TYPE_M318){syncPathMetadataM318(a,pathPageM318(a));return baseAnnMarkupM318({...a,type:'polyline',startArrowHead:'none',endArrowHead:'none'})}return baseAnnMarkupM318(a)};
+  const baseSelectionMarkupM318=selectionMarkup;
+  selectionMarkup=function(a){return a?.type===PATH_TYPE_M318?baseSelectionMarkupM318({...a,type:'polyline'}):baseSelectionMarkupM318(a)};
+
+  const baseRenderMarkupLayerM318=renderMarkupLayer;
+  renderMarkupLayer=function(){
+    if(state.drag?.kind==='point'){
+      const a=state.annotations.find(x=>x.id===state.drag.id);if(a?.type===PATH_TYPE_M318)syncPathMetadataM318(a,pageById(a.pageId));
+    }
+    const m=state.multi,p=currentPage();
+    if(m?.type===PATH_TYPE_M318&&m.pageId&&p?.id!==m.pageId){state.multi=null;const out=baseRenderMarkupLayerM318();state.multi=m;updateMultiToolHud();return out}
+    return baseRenderMarkupLayerM318();
+  };
+
+  const baseUpdateContextInspectorM318=updateContextInspector;
+  updateContextInspector=function(){
+    baseUpdateContextInspectorM318();const selected=state.annotations.filter(a=>state.selected.has(a.id)),type=selected.length===1?selected[0].type:state.tool;
+    if(type!==PATH_TYPE_M318)return;const line=$('#lineAdvancedSection'),measure=$('#measurementSection');if(line)line.hidden=false;if(measure)measure.hidden=false;
+  };
+
+  const baseRibbonPropVisibilityM318=ribbonPropVisibility;
+  ribbonPropVisibility=function(){const q=baseRibbonPropVisibilityM318();if(q.t===PATH_TYPE_M318){q.color=true;q.width=true;q.opacity=true;q.arrows=false;q.line=true;q.fill=false;q.scale=true}return q};
+
+  if(typeof ANGLE_CONSTRAINT_TYPES_V262!=='undefined')ANGLE_CONSTRAINT_TYPES_V262.add(PATH_TYPE_M318);
+  if(typeof UI_HELP!=='undefined')UI_HELP[PATH_TYPE_M318]=['Path Measurement','Measure cumulative calibrated distance along multiple connected segments. Click points, then use Finish, Enter, or double-click. Escape cancels; Backspace removes the last point.'];
+
+  if(typeof TAKEOFF_META_V266!=='undefined')TAKEOFF_META_V266[PATH_TYPE_M318]={category:'Path Measurement'};
+  const baseTakeoffEntryV266M318=typeof takeoffEntryV266==='function'?takeoffEntryV266:null;
+  if(baseTakeoffEntryV266M318){
+    takeoffEntryV266=function(a){const entry=baseTakeoffEntryV266M318(a);if(!entry)return entry;entry.pageLabel=typeof reviewLogPageLabelV267==='function'?reviewLogPageLabelV267(a):String(entry.page);entry.segments=a?.type===PATH_TYPE_M318?PathM318.segmentCount(a.points):'';if(a?.type===PATH_TYPE_M318)entry.scale=String(a.measurementScale?.label||entry.scale||'Uncalibrated');return entry};
+    // M3.19: retain the established M3.17 first-seven takeoff columns exactly; additions append only.
+    takeoffDetailMatrixV266=function(anns){const entries=takeoffEntriesV266(anns).sort((a,b)=>a.page-b.page||a.category.localeCompare(b.category)||a.subject.localeCompare(b.subject));return[['Category','Subject','Page','Value','Unit','Formatted','Scale','Page Label','Segments'],...entries.map(x=>[x.category,x.subject,x.page,x.value,x.unit,x.formatted,x.scale,x.pageLabel||String(x.page),x.segments??''])]};
+  }
+
+  const baseRecalculateMeasurementsM318=recalculateMeasurementsForPages;
+  recalculateMeasurementsForPages=function(pages){
+    let updated=baseRecalculateMeasurementsM318(pages),ids=new Set((pages||[]).map(p=>p?.id).filter(Boolean));
+    for(const a of state.annotations){if(a.type!==PATH_TYPE_M318||!ids.has(a.pageId)||!a.points?.length)continue;const p=pageById(a.pageId);if(!p)continue;syncPathMetadataM318(a,p);a.modifiedAt=now();updated++}
+    return updated;
+  };
+
+  const baseRenderPropertiesM318=renderProperties;
+  renderProperties=function(){
+    const out=baseRenderPropertiesM318(),sel=state.annotations.filter(a=>state.selected.has(a.id));if(sel.length!==1||sel[0].type!==PATH_TYPE_M318)return out;
+    const a=sel[0],body=$('#rightBody');if(!body)return out;syncPathMetadataM318(a,pageById(a.pageId));const card=body.querySelector('.readout-card');if(card){const details=document.createElement('div');details.className='readout-card path-readout-v318';details.innerHTML=`<span>Path details</span><b>${a.segmentCount} segment${a.segmentCount===1?'':'s'} · Total ${escapeHtml(a.measure.formatted)}</b><small>${escapeHtml(a.measurementScale?.label||'Uncalibrated')}</small>`;card.insertAdjacentElement('afterend',details)}return out;
+  };
+
+  const baseFlattenAnnotationM318=flattenAnnotation;
+  flattenAnnotation=async function(page,a,font,boldFont){if(a?.type===PATH_TYPE_M318){syncPathMetadataM318(a,pathPageM318(a));return baseFlattenAnnotationM318(page,{...a,type:'polyline',startArrowHead:'none',endArrowHead:'none'},font,boldFont)}return baseFlattenAnnotationM318(page,a,font,boldFont)};
+
+  function normalizeLoadedPathMeasurementsM318(){for(const a of state.annotations||[]){if(a?.type===PATH_TYPE_M318)syncPathMetadataM318(a,pageById(a.pageId))}}
+  const baseOpenProjectFileM318=openProjectFile;
+  openProjectFile=async function(...args){const out=await baseOpenProjectFileM318(...args);normalizeLoadedPathMeasurementsM318();refreshAll();renderMarkupLayer();return out};
+
+  const svg=$('#markupSvg');
+  if(svg&&!svg.dataset.pathMeasurementM318){
+    svg.dataset.pathMeasurementM318='1';
+    svg.addEventListener('pointerdown',ev=>{
+      if(state.tool!==PATH_TYPE_M318||!currentPage())return;
+      if(ev.button!=null&&ev.button!==0)return;
+      ev.preventDefault();ev.stopImmediatePropagation();
+      const pt=clientToBase(ev);commitPathPointerM319(pt,ev,currentPage());renderMarkupLayer();
+    },true);
+    svg.addEventListener('dblclick',ev=>{
+      if(state.multi?.type!==PATH_TYPE_M318)return;
+      ev.preventDefault();ev.stopImmediatePropagation();finishPathDoubleClickM319(ev);
+    },true);
+  }
+
+  if(typeof handlePassiveContinuousPointerDownV247==='function'){
+    const basePassiveContinuousM318=handlePassiveContinuousPointerDownV247;
+    handlePassiveContinuousPointerDownV247=function(e,frame,id){
+      if(state.tool!==PATH_TYPE_M318)return basePassiveContinuousM318(e,frame,id);
+      const p=pageById(id);if(!p||e.button!==0)return;
+      if(state.multi?.type===PATH_TYPE_M318&&!activePathPageMatchesM318(id)){e.preventDefault();e.stopPropagation();toast('Finish or cancel the current Path Measurement before measuring another page.','warn');return}
+      const pt0=continuousPassivePointV247(p,frame,e);e.preventDefault();e.stopPropagation();activateContinuousPageV234(id,{reason:'pointerdown'});commitPathPointerM319(pt0,e,p);renderMarkupLayer();
+    };
+  }
+
+  globalThis.PDFStudioPathMeasurementRuntimeM318=Object.freeze({
+    type:PATH_TYPE_M318,
+    measureForPage:(page,points)=>pathMeasureM318(page,points),
+    syncMetadata:(annotation,page)=>syncPathMetadataM318(annotation,page),
+    canFinish:points=>PathM318.canFinish(points),
+    pageMatches:(pathPageId,targetPageId)=>PathM318.samePage(pathPageId,targetPageId)
+  });
+  updateToolbarState();renderToolOptionsBar();
+})();
+// ---------- END M3.18 Continuous Path Measurement ----------

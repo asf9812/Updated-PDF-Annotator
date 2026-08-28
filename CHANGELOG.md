@@ -1,3 +1,130 @@
+# v3.0 AI Studio M3.19 — Path Measurement Accuracy & Takeoff Compatibility Corrective
+
+## Double-click measurement accuracy
+- Path Measurement double-click finish now uses transient event-aware click tracking rather than broader geometry normalization.
+- When a real finishing double-click produces a second pointerdown that adds a jitter vertex, only that second-click vertex is discarded before `finishMulti()` commits the annotation.
+- Screen-space gesture tracking is independent of PDF zoom and is never serialized into the annotation or `.pdfstudio` project.
+- Exact-position double-click, 1 px jitter, and several-pixel jitter are covered at 25%, 100%, and 400% zoom. Normal single-click + Finish preserves legitimate short final segments.
+
+## Takeoff export compatibility
+- Restores M3.17-compatible detail export ordering: `Category, Subject, Page, Value, Unit, Formatted, Scale, Page Label, Segments`.
+- The first seven columns retain their established semantics for Length, Dimension, Area, Perimeter, and Count.
+- Path Measurement uses `Category = Path Measurement`, native page labels remain appended, and segment count is appended without renaming `Category` to `Type`.
+- Excel width definitions and the export dialog description now match the nine-column additive matrix.
+
+## Version and QA
+- Shared identity is M3.19 / `3.0.0-m3.19` / `pdf-studio-v3.0-aistudio-m3.19`.
+- Document Intelligence remains `m1.2`; Document Chat remains `m1.0`; portable index format remains `1`.
+- Updated inherited M3.18 checks: 107/107. New M3.19 corrective checks: 16/16. Total: **123/123**.
+- Protected prompt boundaries retain the reviewed M3.14 fingerprints after canonicalizing only the authorized M3.19 Path Measurement/takeoff/version edits.
+
+# v3.0 AI Studio M3.18 — Continuous Path Measurement
+
+## Path Measurement
+- Adds the additive `measure_path` / **Path Measurement** tool beside the existing straight Distance measurement and leaves Polyline as a markup tool.
+- Active drawing reuses the accepted multi-point overlay, base-page coordinates, continuous-scroll activation, snapping/angle constraints, and explicit Finish/Undo Point/Cancel HUD.
+- The live HUD reports the current preview segment and cumulative calibrated total. The cumulative algorithm sums every page-space segment and applies the existing page calibration ratio/unit; it never substitutes first-to-last endpoint distance.
+- Finish is available by the mobile-friendly Finish button, Enter/Return, or double-click. Escape cancels; Backspace/Delete removes the last committed active vertex. A capture-phase double-click finish avoids duplicate endpoints without deleting legitimate short final segments.
+- A single active path is page-owned; cross-page continuation is blocked until the current path is finished or canceled.
+
+## Editing, reporting, persistence, and export
+- Finished Path Measurements reuse existing point handles so dragging a vertex recalculates the affected geometry and total immediately.
+- Existing measurement color, width, opacity, line style, calibration/unit display, takeoff reporting, history, `.pdfstudio` serialization, and PDF flatten/export paths are reused.
+- Takeoff detail reports Path Measurement separately with page/page label, segment count, total, unit, and scale.
+- No advanced post-placement insert/delete-vertex system was added; existing vertices are movable as required.
+
+## Version and QA
+- Shared identity is M3.18 / `3.0.0-m3.18` / `pdf-studio-v3.0-aistudio-m3.18`.
+- Document Intelligence remains `m1.2`; Document Chat remains `m1.0`; portable index format remains `1`.
+- Adds 27 executable Path Measurement checks covering cumulative geometry, calibration/units, preview, finishing/cancel/backspace, double-click deduplication, vertex editing, page ownership, persistence, export, Undo/Redo, constraints, mobile, continuous scrolling, long paths, and straight-Distance parity.
+- All inherited M3.17 checks remain 80/80 and the M3.18 suite passes 27/27, for **107/107 total automated checks**.
+- Protected prompt boundaries continue to match the reviewed baseline after canonicalizing only authorized M3.18 feature/version edits.
+
+# v3.0 AI Studio M3.17 — Document Intelligence Delete Path Unification Corrective
+
+## Authoritative delete path
+- Diagnostics → Clear Cache no longer calls the generic `cacheDelete()` helper. It calls the same strict Document Intelligence storage delete operation used by Storage Manager → Delete Local Index.
+- The shared operation remains lifecycle-aware: `prepareDelete` → strict IndexedDB delete → `finishDelete`; failures run `cancelDelete` and preserve/recover the prior authoritative index.
+- Generic `cacheDelete()` semantics are intentionally unchanged for Recovery, AI history, and unrelated cache users.
+- Failed Diagnostics deletion surfaces a storage error and does not show the success toast. Successful deletion clears persistent and in-memory Document Intelligence only after IndexedDB confirms deletion.
+
+## Clear All partial failure
+- Added per-fingerprint result collection so Clear All continues safely when one deletion fails.
+- The Storage Manager refreshes after the operation and reports `cleared / total` plus failed count instead of claiming full success.
+- Failed indexes remain available and coherent; successful deletes remain deleted; unrelated IndexedDB keys are not touched.
+
+## Version and QA
+- Shared identity is M3.17 / `3.0.0-m3.17` / `pdf-studio-v3.0-aistudio-m3.17`.
+- Document Intelligence remains `m1.2`; Document Chat remains `m1.0`; portable index format remains `1`.
+- All inherited 77/77 M3.16 checks plus Tests J/K/L 3/3 pass, for 80/80 total automated checks.
+- Protected prompt boundaries continue to match the reviewed M3.14 fingerprints after canonicalizing only authorized M3.17 delete-path/version edits.
+
+# v3.0 AI Studio M3.16 — Document Intelligence Storage Failure Recovery Corrective
+
+## Failure-safe lifecycle recovery
+- Removes the M3.15 15-second quiescence deadline so normal long-running local OCR can reach a safe quiescent point without forcing a storage-operation failure.
+- Storage-mutation preparation now cleans up coherently if preparation itself throws after generation invalidation; it never leaves a permanent Replacing/Clearing status.
+- `cancelReplace` and `cancelDelete` no longer restore an invalidated prior `processing` UI state when no current-generation processor exists. Such records recover as Paused/resumable while Ready remains Ready and Paused remains Paused.
+- Failed replacement/delete paths preserve or rewrite the prior authoritative local index where possible and normalize only stale Processing status; completed pages, chunks, sections, OCR work, checkpoints, index data, and enrichment progress are preserved.
+
+## Extraction and enrichment quiescence
+- The storage barrier now waits for both `intelRunning` and standalone `enrichmentRunning` activity for the affected fingerprint.
+- Extraction and standalone enrichment carry generation tags so the UI only reports Processing for real current-generation activity.
+- Matching enrichment AI jobs continue to be cancelled through the existing AI Job Manager and AbortController path; unrelated Document Chat/PDF jobs are untouched.
+
+## Versioning and regression
+- Shared identity is M3.16 / `3.0.0-m3.16` / `pdf-studio-v3.0-aistudio-m3.16`.
+- Document Intelligence remains `m1.2`, Document Chat remains `m1.0`, and portable `.pdfindex` remains format `1`.
+- Adds executable TEST F through TEST I plus a browser-source invariant check.
+- All inherited 72/72 M3.15 checks remain passing; M3.16 passes 77/77 total automated checks.
+- Protected prompt boundaries remain unchanged after canonicalizing only authorized M3.16 lifecycle/version edits.
+
+# v3.0 AI Studio M3.15 — Document Intelligence Storage Lifecycle Corrective
+
+## Lifecycle safety
+- Storage Manager import/replace and Google Drive restore now coordinate with the accepted Document Intelligence `intelGeneration` and `intelRunning` lifecycle before replacing an active fingerprint.
+- A storage mutation first invalidates the active generation, cancels matching Document Intelligence enrichment jobs, and waits for the old processor to quiesce; only then may the imported record become authoritative.
+- Per-index deletion and Clear All use the same lifecycle barrier, so an already-in-flight stale checkpoint can finish only before deletion and cannot recreate a cleared cache afterward.
+- Deleting Document Intelligence preserves the already-computed PDF fingerprint and leaves PDFs, markups, `.pdfstudio` state, Document Chat, Recovery, signatures, and unrelated cache records unchanged.
+
+## Portable snapshot semantics
+- Portable export snapshots clone the live Document Intelligence record instead of mutating it.
+- A live `processing` record is normalized only in the portable copy to `paused`, preserving pages, chunks, sections, OCR progress, checkpoints, and resumability.
+- Legacy valid format-v1 packages containing `processing` are checksum-validated first and normalized to `paused` on restore unless a real resume is explicitly started.
+- Ready remains Ready and Paused remains Paused; portable format stays `1` and Document Intelligence schema stays `m1.2`.
+
+## PWA update safety and versioning
+- `/assets/build-info.js` is now served with `Cache-Control: no-cache` revalidation semantics.
+- Service-worker registration uses `updateViaCache: 'none'` while preserving the existing scope, offline shell, stale-cache cleanup, `/api/*` bypass, external AI exclusions, PDF handling, and `/open-pdf` behavior.
+- Shared build identity is M3.15 / `3.0.0-m3.15` / `pdf-studio-v3.0-aistudio-m3.15`.
+- Document Chat remains schema `m1.0`; portable `.pdfindex` remains format `1`.
+
+## Regression coverage
+- Adds controlled delayed runtime tests for stale processor versus manual import, stale processor versus Drive restore, delete while processing, Clear All while processing, and portable Processing → Paused normalization.
+- Retains the accepted Document Chat, Preferences/Thinking, MathPrint/provider, M3.14 storage, M3.14 Drive, and version-consistency suites.
+- Protected prompt boundaries are canonicalized only for the explicitly authorized M3.15 lifecycle/version edits and still hash to the reviewed M3.14 fingerprints; the Document Chat system prompt hash is unchanged.
+
+# v3.0 AI Studio M3.14 — Document Intelligence Storage & Portable Index
+
+## Storage Manager and diagnostics
+- Adds a focused Document Intelligence Storage Manager under Preferences → Storage & Recovery.
+- Enumerates only `doc-intel-` IndexedDB entries and reports deterministic UTF-8 serialized logical sizes separately from whole-site browser storage estimates.
+- Shows document title, fingerprint, schema, page progress, status, chunks, sections, OCR pages, update time, portable export state, and available Drive backup state.
+- Adds confirmed per-index deletion and clear-all operations that leave PDFs, markups, projects, Document Chat, and recovery records untouched.
+- Extends Document Intelligence Diagnostics with local logical size, indexed pages, portable backup state, and Drive backup state.
+
+## Portable index and Google Drive
+- Adds portable `.pdfindex` format `1` for complete or partial Document Intelligence `m1.2` records without PDF bytes, page images, chat, markups, keys, or unrelated state.
+- Uses GZIP through `CompressionStream` when supported and a detectable uncompressed fallback.
+- Validates SHA-256 payload checksum, format, format version, schema, metadata, and exact document fingerprint before any IndexedDB write.
+- Requires an explicit Keep, Replace, or Cancel choice for local conflicts and preserves partial checkpoints for normal resume.
+- Adds optional manual Google Drive backup and restore using Google Identity Services `drive.file`; repeated backup updates the same app-marked file by fingerprint and OAuth access tokens remain memory only.
+
+## Version and Document Chat presentation
+- Establishes one shared build identity for Preferences/About, runtime status, server status, and service worker: M3.14 / `3.0.0-m3.14` / `pdf-studio-v3.0-aistudio-m3.14`.
+- Converts only recognized request-scoped citation tokens into friendly inline clickable page, section, or sheet references at the final Document Chat render boundary while retaining internal IDs and bottom citation chips.
+- Keeps Document Chat schema `m1.0`, Document Intelligence schema `m1.2`, and all M3.13 provider, MathPrint, retrieval, scope, persistence, and cancellation behavior.
+
 # v3.0 AI Studio M3.13 — MathPrint, Citations, and Current-Model Reasoning Corrective
 
 ## Document Chat presentation

@@ -22,23 +22,94 @@ const mobileCss = read('www/assets/mobile-pwa.css');
 const shell = read('www/assets/pwa-shell.js');
 const worker = read('www/service-worker.js');
 
-check('Protected prompts and unrelated app.js regions remain accepted-M3.12 identical', () => {
+check('Protected prompt boundaries retain the reviewed M3.14 fingerprints after canonicalizing only M3.19 path-measurement/delete-path/version edits', () => {
   const marker2 = '  // ----- 2. Per-Model Gemini Thinking Level Settings & Capabilities -----';
   const mathRenderer = 'const _renderAiMarkdownV238=renderAiMarkdown;';
   const mathObserver = "/* Watch only newly inserted AI result containers; MathJax's own SVG mutations do not retrigger this. */";
   const marker5 = '  // ----- 5. Unified Background AI Job Manager -----';
   const marker9 = '  // ----- 9. Preferences & Settings UI Upgrades with Tuple Fix & Desktop PDF Diagnostics -----';
   const marker10 = '  // ----- 10. Smoke Tests & Regression Invariant Checks -----';
+  const oldClearBlock = `  clearDocumentIntelligence = async function(fingerprint) {
+    const curTab = typeof activeTab === "function" ? activeTab() : null;
+    let targetFp = fingerprint || curTab?.cachedFingerprint;
+    if (!targetFp && curTab) {
+      targetFp = await computeDocumentFingerprint(curTab.sources, curTab.pages);
+      curTab.cachedFingerprint = targetFp;
+    }
+    if (!targetFp) return;
+    await cacheDelete("doc-intel-" + targetFp);
+    state.documentIntelligenceByFingerprint.delete(targetFp);
+    const tab = state.tabs.find(t => t.cachedFingerprint === targetFp) || curTab;
+    if (tab) {
+      tab.intelState = null;
+      tab.cachedFingerprint = null;
+    }
+    if (state.docIntelligence?.fingerprint === targetFp) {
+      state.docIntelligence = null;
+    }
+    updateDocIntelStatusBadge();
+    toast("Document intelligence cache cleared.", "success");
+  };
+
+`;
+  let canonical = app.replace(
+    "const APP_VERSION=globalThis.PDF_STUDIO_BUILD?.friendlyVersion||'M3.19';",
+    "const APP_VERSION=globalThis.PDF_STUDIO_BUILD?.friendlyVersion||'M3.14';"
+  );
+  const pathStart = canonical.indexOf('// ---------- M3.18 Continuous Path Measurement ----------');
+  const pathEndMarker = '// ---------- END M3.18 Continuous Path Measurement ----------';
+  const pathEnd = canonical.indexOf(pathEndMarker, pathStart);
+  assert.ok(pathStart >= 0 && pathEnd > pathStart, 'M3.18 Path Measurement block must remain locatable');
+  canonical = canonical.slice(0, pathStart).replace(/\n+$/, '\n') + canonical.slice(pathEnd + pathEndMarker.length).replace(/^\n+/, '');
+  canonical = canonical.replace(
+    "ws1['!cols']=[{wch:18},{wch:28},{wch:8},{wch:14},{wch:10},{wch:20},{wch:32},{wch:16},{wch:10}];",
+    "ws1['!cols']=[{wch:14},{wch:28},{wch:8},{wch:14},{wch:10},{wch:20},{wch:32}];"
+  );
+  canonical = canonical.replace(
+    'The detail export preserves category, subject, page, numeric value, unit, formatted value, and page scale, then appends native Page Label and Segments.',
+    'The detail export includes category, subject, page, numeric value, unit, formatted value, and page scale.'
+  );
+  canonical = canonical.replace('    job.documentFingerprint = fingerprint;\n', '');
+  canonical = canonical.replace(`      targetTab.enrichmentRunning = true;
+      targetTab.enrichmentRunningGeneration = gen;
+      runHierarchicalAiEnrichment(record, fingerprint, gen, targetTab).finally(() => {
+        if (targetTab.enrichmentRunningGeneration === gen) {
+          targetTab.enrichmentRunning = false;
+          targetTab.enrichmentRunningGeneration = null;
+        }
+      });`, `      targetTab.enrichmentRunning = true;
+      runHierarchicalAiEnrichment(record, fingerprint, gen, targetTab).finally(() => {
+        targetTab.enrichmentRunning = false;
+      });`);
+  canonical = canonical.replace('    targetTab.intelRunning = true;\n    targetTab.intelRunningGeneration = generationToken;\n', '    targetTab.intelRunning = true;\n');
+  canonical = canonical.replace(`    } finally {
+      if (targetTab.intelRunningGeneration === generationToken) {
+        targetTab.intelRunning = false;
+        targetTab.intelRunningGeneration = null;
+      }
+    }
+  }
+
+  // Optional Hierarchical AI Enrichment`, `    } finally {
+      targetTab.intelRunning = false;
+    }
+  }
+
+  // Optional Hierarchical AI Enrichment`);
+  const lifecycleStart = canonical.indexOf('  function documentIntelligenceTabsForFingerprint(fingerprint) {');
+  const lifecycleEnd = canonical.indexOf('  function generateHighlightSnippet', lifecycleStart);
+  assert.ok(lifecycleStart >= 0 && lifecycleEnd > lifecycleStart, 'M3.18 inherited lifecycle/delete corrective block must remain locatable');
+  canonical = canonical.slice(0, lifecycleStart) + oldClearBlock + canonical.slice(lifecycleEnd);
   const segments = [
-    app.slice(0, app.indexOf(mathRenderer)),
-    app.slice(app.indexOf(mathObserver), app.indexOf(marker2)),
-    app.slice(app.indexOf(marker5), app.indexOf(marker9)),
-    app.slice(app.indexOf(marker10))
+    canonical.slice(0, canonical.indexOf(mathRenderer)),
+    canonical.slice(canonical.indexOf(mathObserver), canonical.indexOf(marker2)),
+    canonical.slice(canonical.indexOf(marker5), canonical.indexOf(marker9)),
+    canonical.slice(canonical.indexOf(marker10))
   ];
   assert.deepEqual(segments.map(sha256Text), [
-    'b7e67c10f7593d0cfbc3c312b2259e3ac34d0c6f79e64748ff4a8551c1e6d116',
+    '37921c3cb68f605692546fe3bee219a36fc34b41ba64c3623f43742f9e98651b',
     '51d302f6d1b35199752ed09a40b77d3cde6a6a14ce28a91eddc1465e6e78f1b3',
-    'a1eb3a92ad05dbd4a57fce2372900d42bbff975fa6e9cafc5159ed53d799ff13',
+    'c22f732d2b3dd3bb3a7b17493745e966f501ddca778414e41860792ac6bfb22c',
     'f0d2b27fbe5516fe50d15e6a4c7f5d2a18c515f42d0ac2f83aba77bffc7fd215'
   ]);
   const chatPrompt = chat.match(/const DOCUMENT_CHAT_SYSTEM_INSTRUCTIONS = `([\s\S]*?)`;/)?.[1] || '';
@@ -100,11 +171,16 @@ check('Desktop layout has a dedicated chat grid column and mobile uses a full pa
   assert.match(mobileCss, /Document Chat becomes a full-height mobile panel/);
 });
 check('Standalone compatibility export includes Chat without embedding live history', () => {
+  assert.match(shell, /getText\('assets\/build-info\.js'\)/);
+  assert.match(shell, /getText\('assets\/document-intelligence-storage\.js'\)/);
   assert.match(shell, /getText\('assets\/document-chat\.js'\)/);
   assert.match(shell, /#docChatMessages'\)\?\.replaceChildren/);
 });
 check('PWA cache is bumped and includes the new module', () => {
-  assert.match(worker, /pdf-studio-v3\.0-aistudio-m3\.13/);
+  assert.match(read('www/assets/build-info.js'), /pdf-studio-v3\.0-aistudio-m3\.19/);
+  assert.match(worker, /PDF_STUDIO_BUILD\.cacheVersion/);
+  assert.match(worker, /\.\/assets\/path-measurement\.js/);
+  assert.match(worker, /\.\/assets\/document-intelligence-storage\.js/);
   assert.match(worker, /\.\/assets\/document-chat\.js/);
   assert.match(worker, /url\.pathname\.startsWith\('\/api\/'\)/);
 });

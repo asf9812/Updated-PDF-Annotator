@@ -242,9 +242,11 @@ Every citationIds value must match a supplied SOURCE ID. If the supplied evidenc
   }
 
   function citationDisplayLabel(citation) {
-    const sheet = String(citation?.sheetLabel || '').trim();
+    const nativeLabel = String(citation?.pageLabel || citation?.sheetLabel || '').trim();
     const page = citation?.pageNumber ? 'Page ' + citation.pageNumber : 'Page';
-    const base = sheet && !/^sheet\s+\d+$/i.test(sheet) ? 'Sheet ' + sheet.replace(/^sheet\s+/i, '') : page;
+    const base = nativeLabel
+      ? (/^sheet\s+/i.test(nativeLabel) ? 'Sheet ' + nativeLabel.replace(/^sheet\s+/i, '') : (/^(?:page\s+|p\.\s*)/i.test(nativeLabel) ? 'Page ' + nativeLabel.replace(/^(?:page\s+|p\.\s*)/i, '') : (/^(?:\d+|[ivxlcdm]+)$/i.test(nativeLabel) ? 'Page ' + nativeLabel : 'Sheet ' + nativeLabel)))
+      : page;
     const section = citation?.section && citation.section !== 'General' ? ' · ' + citation.section : '';
     return base + section;
   }
@@ -520,20 +522,43 @@ Every citationIds value must match a supplied SOURCE ID. If the supplied evidenc
     const citationIds = [...new Set(candidates.map(x => String(x).toUpperCase()))].filter(id => evidence.allowedIds.has(id));
     const citations = citationIds.map(id => evidence.citations.find(c => c.id === id)).filter(Boolean);
     const suggestedFollowUps = (Array.isArray(parsed?.suggestedFollowUps) ? parsed.suggestedFollowUps : []).map(x => String(x).trim()).filter(Boolean).slice(0, 3);
-    return { answer: documentChatVisibleAnswer(answer, citationIds), citations, suggestedFollowUps, usedGeneralKnowledge: Boolean(parsed?.usedGeneralKnowledge) };
+    return { answer: documentChatVisibleAnswer(answer, citations), rawAnswer: answer, citations, suggestedFollowUps, usedGeneralKnowledge: Boolean(parsed?.usedGeneralKnowledge) };
+  }
+
+  function buildInlineCitationPresentation(answer, citationsOrIds = []) {
+    const registry = new Map();
+    for (const item of citationsOrIds || []) {
+      const id = String(item?.id || item || '').trim().toUpperCase();
+      if (!id || registry.has(id)) continue;
+      registry.set(id, typeof item === 'object' ? { ...item, id } : { id, label: '' });
+    }
+    if (!registry.size) return { markdown: String(answer || ''), text: String(answer || ''), inlineCitations: [] };
+    const ids = [...registry.keys()].sort((a, b) => b.length - a.length);
+    const union = ids.map(id => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+    const tokenPattern = new RegExp(`\\[\\s*(?:(?:SOURCE|CITATION)(?:\\s+ID)?\\s*[:#-]?\\s*)?(${union})\\s*\\]|\\b(?:SOURCE|CITATION)(?:\\s+ID)?\\s*[:#-]?\\s*(${union})\\b|\\b(${union})\\b`, 'gi');
+    const inlineCitations = [];
+    const source = String(answer || '');
+    const protectedParts = source.split(/(```[\s\S]*?```|`[^`\n]*`)/g);
+    const markdown = protectedParts.map((part, index) => {
+      if (index % 2 === 1) return part;
+      return part.replace(tokenPattern, (...args) => {
+        const id = String(args[1] || args[2] || args[3] || '').toUpperCase();
+        const citation = registry.get(id);
+        if (!citation) return args[0];
+        const token = `PDFSTUDIOCHATCITATION${inlineCitations.length}TOKEN`;
+        const friendlyLabel = citation.label || (citation.pageNumber || citation.sheetLabel ? citationDisplayLabel(citation) : '');
+        inlineCitations.push({ token, id, label: friendlyLabel, citation });
+        return token;
+      });
+    }).join('');
+    let text = markdown;
+    for (const inline of inlineCitations) text = text.replaceAll(inline.token, inline.label || '');
+    text = text.replace(/[ \t]+([,.;:!?])/g, '$1').replace(/(?:[ \t]*\n){3,}/g, '\n\n').trim();
+    return { markdown, text, inlineCitations };
   }
 
   function documentChatVisibleAnswer(answer, citationsOrIds = []) {
-    const ids = [...new Set((citationsOrIds || []).map(item => String(item?.id || item || '').trim().toUpperCase()).filter(Boolean))];
-    let visible = String(answer || '');
-    for (const id of ids) {
-      const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      visible = visible
-        .replace(new RegExp(`\\[\\s*(?:(?:SOURCE|CITATION)(?:\\s+ID)?\\s*[:#-]?\\s*)?${escaped}\\s*\\]`, 'gi'), '')
-        .replace(new RegExp(`\\b(?:SOURCE|CITATION)(?:\\s+ID)?\\s*[:#-]?\\s*${escaped}\\b`, 'gi'), '')
-        .replace(new RegExp(`(^|[^A-Za-z0-9])${escaped}(?=$|[^A-Za-z0-9])`, 'gi'), '$1');
-    }
-    return visible.replace(/[ \t]+([,.;:!?])/g, '$1').replace(/(?:[ \t]*\n){3,}/g, '\n\n').trim();
+    return buildInlineCitationPresentation(answer, citationsOrIds).text;
   }
 
   function priorCitedAssistant(conversation) {
@@ -636,7 +661,7 @@ Every citationIds value must match a supplied SOURCE ID. If the supplied evidenc
 
   function documentChatMessageRenderSignature(message, fingerprint) {
     const citationIds = validateDocumentChatCitations(message.citations, fingerprint).map(c => c.id).join(',');
-    const basis = [message.id, message.role, message.status, message.statusText, message.text, citationIds, ...(message.suggestedFollowUps || [])].join('\u001f');
+    const basis = [message.id, message.role, message.status, message.statusText, message.text, message.rawText, citationIds, ...(message.suggestedFollowUps || [])].join('\u001f');
     let hash = 2166136261;
     for (const char of basis) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
     return (hash >>> 0).toString(36);
@@ -644,13 +669,19 @@ Every citationIds value must match a supplied SOURCE ID. If the supplied evidenc
 
   function renderDocumentChatMessageHtml(message, fingerprint) {
     const statusClass = message.status === 'running' || message.status === 'preparing' ? ' running' : message.status === 'failed' ? ' error' : message.status === 'cancelled' ? ' cancelled' : '';
-    const visibleAnswer = documentChatVisibleAnswer(message.text || '', message.citations || []);
+    const validCitations = validateDocumentChatCitations(message.citations, fingerprint);
+    const presentation = buildInlineCitationPresentation(message.rawText || message.text || '', validCitations);
+    let renderedAnswer = renderAiMarkdown(presentation.markdown);
+    for (const inline of presentation.inlineCitations) {
+      const button = `<button type="button" class="doc-chat-inline-citation" data-doc-chat-message="${escapeHtml(message.id || '')}" data-doc-chat-citation="${escapeHtml(inline.id)}" title="Open ${escapeHtml(inline.label)}">${escapeHtml(inline.label)}</button>`;
+      renderedAnswer = renderedAnswer.replaceAll(inline.token, button);
+    }
     const body = message.status === 'running' || message.status === 'preparing'
       ? `<span class="doc-chat-working">${escapeHtml(message.statusText || 'Retrieving document evidence…')}</span>`
-      : (message.role === 'assistant' ? renderAiMarkdown(visibleAnswer) : `<p>${escapeHtml(message.text || '').replace(/\n/g, '<br>')}</p>`);
+      : (message.role === 'assistant' ? renderedAnswer : `<p>${escapeHtml(message.text || '').replace(/\n/g, '<br>')}</p>`);
     const meta = [message.role === 'assistant' ? (message.providerLabel || 'Document Chat') : 'You', message.scopeLabel, message.createdAt ? new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''].filter(Boolean).join(' · ');
     const followups = message.role === 'assistant' && message.status === 'completed' && message.suggestedFollowUps?.length ? `<div class="doc-chat-followups">${message.suggestedFollowUps.map(q => `<button type="button" data-doc-chat-followup="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join('')}</div>` : '';
-    return `<article class="doc-chat-message ${message.role}${statusClass}" data-chat-message-id="${escapeHtml(message.id)}"><div class="doc-chat-message-meta">${escapeHtml(meta)}</div><div class="doc-chat-bubble">${body}</div>${message.role === 'assistant' ? renderCitationButtons(validateDocumentChatCitations(message.citations, fingerprint), message.id) : ''}${followups}</article>`;
+    return `<article class="doc-chat-message ${message.role}${statusClass}" data-chat-message-id="${escapeHtml(message.id)}"><div class="doc-chat-message-meta">${escapeHtml(meta)}</div><div class="doc-chat-bubble">${body}</div>${message.role === 'assistant' ? renderCitationButtons(validCitations, message.id) : ''}${followups}</article>`;
   }
 
   function finishDocumentChatMathPrint(element, message, signature = '') {
@@ -910,6 +941,7 @@ Every citationIds value must match a supplied SOURCE ID. If the supplied evidenc
       }
       const validCitations = validateDocumentChatCitations(response.citations, fingerprint, evidence.allowedIds);
       assistantMessage.text = response.answer;
+      assistantMessage.rawText = response.rawAnswer || response.answer;
       assistantMessage.status = 'completed';
       assistantMessage.statusText = 'Complete';
       assistantMessage.citations = validCitations.map(c => ({ ...c, excerpt: safeCitationExcerpt(c.excerpt, 520) }));
@@ -1156,7 +1188,9 @@ Every citationIds value must match a supplied SOURCE ID. If the supplied evidenc
       clearDocumentChatSelection,
       citationStableSourceId,
       parseDocumentChatResponse,
+      buildInlineCitationPresentation,
       documentChatVisibleAnswer,
+      renderDocumentChatMessageHtml,
       documentChatMessageRenderSignature,
       finishDocumentChatMathPrint
     },
